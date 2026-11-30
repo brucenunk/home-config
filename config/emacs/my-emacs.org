@@ -1149,21 +1149,20 @@ Configure language servers and individual editing modes together. The shared Egl
 
 Only start Eglot for allowlisted modes when their configured executable is available; a broad prog-mode hook would be noisy. Format managed buffers before saving, allow slower remote server startup, and keep connections asynchronous. Keep the allowlist aligned with the language-server Nix feature.
 
-Use =C-c l= in Eglot-managed buffers for language-server commands. =C-c l a= lists available code actions, while =C-c l f= filters to quick fixes; formatting already runs on save. The other code-action shortcuts filter to refactorings or import cleanup supported by the server.
+Use =C-c l= in Eglot-managed buffers for language-server commands. =C-c l r= offers code actions, =C-u C-c l r= filters by action kind, and =C-c l R= renames the symbol at point. =C-c l f= goes straight to quick fixes. Formatting already runs on save; reconnect with =M-x eglot-reconnect= if needed.
 
 #+begin_src emacs-lisp
 (use-package eglot
   :ensure nil
   :bind (:map eglot-mode-map
-              ("C-c l a" . eglot-code-actions)
-              ("C-c l e" . eglot-code-action-extract)
-              ("C-c l f" . eglot-code-action-quickfix)
+              ("C-c l e" . refactor-extract)
+              ("C-c l f" . refactor-quickfix)
               ("C-c l h" . eldoc-doc-buffer)
-              ("C-c l i" . eglot-code-action-inline)
-              ("C-c l o" . eglot-code-action-organize-imports)
-              ("C-c l r" . eglot-rename)
-              ("C-c l R" . eglot-reconnect)
-              ("C-c l w" . eglot-code-action-rewrite))
+              ("C-c l i" . refactor-inline)
+              ("C-c l o" . refactor-organize-imports)
+              ("C-c l r" . refactor)
+              ("C-c l R" . refactor-rename)
+              ("C-c l w" . refactor-rewrite))
   :preface
   ;; Keep this allowlist in sync with language servers installed by Nix.
   ;; Avoid a broad `prog-mode' hook: it makes Eglot noisy for modes without
