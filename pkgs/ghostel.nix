@@ -11,15 +11,15 @@ let
   # prefetch-file, update the version and hashes, and check the Wampa build
   # uses the matching prebuilt module, not a Zig source build. Stop if the
   # release or assets don't match; don't fall back to a different version.
-  supportedVersion = "0.67.0";
+  supportedVersion = "0.68.0";
   modules = {
     "aarch64-darwin" = {
       asset = "ghostel-module-aarch64-macos.dylib";
-      hash = "sha256-DU1MpheF25L+hCkqoY4I0pYGW3hjuEOKShTFuxuKrjY=";
+      hash = "sha256-Sqamy8+nr27XpuV+Di6reVXpv9/asPRf8teUKc8RjkI=";
     };
     "x86_64-linux" = {
       asset = "ghostel-module-x86_64-linux.so";
-      hash = "sha256-1USZEkFePQjx/5mRFhxAXiwYz6toovLtbiupfzf2CAU=";
+      hash = "sha256-cCEFF4diUZ3m/42rF4ubExYQ3Z7g1EYmvQGX8SHZZTY=";
     };
   };
 
