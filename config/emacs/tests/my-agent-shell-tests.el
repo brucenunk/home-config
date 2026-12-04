@@ -1068,15 +1068,16 @@ When BARE is non-nil, use a bare source like the supported launcher layout."
   (should (eq (alist-get "go" agent-shell-compose-language-modes nil nil #'equal)
               'go-ts-mode))
   (should (eq (alist-get "yaml" agent-shell-compose-language-modes nil nil #'equal)
-              'yaml-mode))
-  (let ((auto-mode-alist (cons '("\\.go\\'" . go-ts-mode) auto-mode-alist)))
+              'yaml-ts-mode))
+  ;; Mirror the language module's choices for Markdown's mode resolver.
+  (let ((auto-mode-alist (cons '("\\.go\\'" . go-ts-mode) auto-mode-alist))
+        (major-mode-remap-alist (cons '(yaml-mode . yaml-ts-mode) major-mode-remap-alist)))
     (dolist (markup '(org markdown))
       (agent-shell-compose-test--with-composer markup
         (should (eq (agent-shell-compose-block-mode (list :markup markup :language "go"))
                     'go-ts-mode))
-        (when (fboundp 'yaml-mode)
-          (should (eq (agent-shell-compose-block-mode (list :markup markup :language "yaml"))
-                      'yaml-mode)))))))
+        (should (eq (agent-shell-compose-block-mode (list :markup markup :language "yaml"))
+                    'yaml-ts-mode))))))
 
 ;; Completion owns the single embark-consult declaration and action registration.
 (require 'my-emacs-completion)

@@ -2,19 +2,37 @@
 
 {
   flake.modules.homeManager.language-servers =
-    { pkgs, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
 
     {
-      # Keep Eglot's auto-start allowlist in config/emacs/my-emacs.org in sync when
-      # adding language servers here or in language-specific modules.
-      home.packages = with pkgs; [
-        bash-language-server
-        jsonnet-language-server
-        nixd
-        regal
-        terraform-ls
-        tflint
-        yaml-language-server
-      ];
+      options.brucenunk.homeManager.languageServers.jdtls.launchJdk = lib.mkOption {
+        type = lib.types.package;
+        default = pkgs.jdk25;
+        defaultText = lib.literalExpression "pkgs.jdk25";
+        description = "JDK used to launch JDT LS, independent of the Java project toolchains.";
+      };
+
+      config = {
+        # Keep the Eglot startup policy in config/emacs/my-emacs.org in sync.
+        home.packages = with pkgs; [
+          bash-language-server
+          (jdt-language-server.override {
+            jdk25 = config.brucenunk.homeManager.languageServers.jdtls.launchJdk;
+          })
+          jsonnet-language-server
+          nixd
+          regal
+          starpls
+          terraform-ls
+          tflint
+          typescript-language-server
+          yaml-language-server
+        ];
+      };
     };
 }

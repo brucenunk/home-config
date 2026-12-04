@@ -36,6 +36,7 @@ let
           auto-dark
           avy
           bazel
+          (import ../../pkgs/bazel-ts-mode.nix { inherit epkgs pkgs; })
           cape
           consult
           consult-denote
@@ -77,7 +78,6 @@ let
           writeroom-mode
           ws-butler
           yaml
-          yaml-mode
         ];
 
       # Keep this curated list aligned with configured languages in
@@ -91,15 +91,19 @@ let
           tree-sitter-gotmpl
           tree-sitter-gowork
           tree-sitter-hcl
+          tree-sitter-java
+          tree-sitter-javascript
+          tree-sitter-jsdoc
           tree-sitter-json
           tree-sitter-jsonnet
           tree-sitter-markdown
           tree-sitter-markdown-inline
           tree-sitter-nix
           tree-sitter-python
-          # Starlark/Bazel would belong here too, but this nixpkgs revision does
-          # not expose a tree-sitter-starlark grammar in tree-sitter.builtGrammars.
           tree-sitter-rego
+          (import ../../pkgs/tree-sitter-starlark.nix { inherit pkgs; })
+          tree-sitter-tsx
+          tree-sitter-typescript
           tree-sitter-yaml
         ];
     in
@@ -301,14 +305,22 @@ in
           let
             emacs = (mkManagedHome [ ]).config.programs.emacs.finalPackage;
           in
-          pkgs.runCommand "emacs-mode-selection-check" { nativeBuildInputs = [ emacs ]; } ''
-            export HOME="$TMPDIR/home"
-            mkdir -p "$HOME"
-            # Keep Nix site-start for grammar paths; batch skips the user init.
-            emacs --batch -q ${emacsTestPaths} \
-              --load my-emacs-mode-selection-tests --funcall ert-run-tests-batch-and-exit
-            touch "$out"
-          '';
+          pkgs.runCommand "emacs-mode-selection-check"
+            {
+              nativeBuildInputs = [
+                emacs
+                pkgs.bazel-buildtools
+                pkgs.git
+              ];
+            }
+            ''
+              export HOME="$TMPDIR/home"
+              mkdir -p "$HOME"
+              # Keep Nix site-start for grammar paths; batch skips the user init.
+              emacs --batch -q ${emacsTestPaths} \
+                --load my-emacs-mode-selection-tests --funcall ert-run-tests-batch-and-exit
+              touch "$out"
+            '';
         emacs-excali =
           let
             emacs = (mkManagedHome [ ]).config.programs.emacs.finalPackage;

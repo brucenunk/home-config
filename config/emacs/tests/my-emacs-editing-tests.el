@@ -170,7 +170,7 @@
 
 (ert-deftest my/jinx-programming-string-exclusions ()
   (require 'nix-ts-mode)
-  (require 'yaml-mode)
+  (require 'yaml-ts-mode)
   (dolist (fixture '((emacs-lisp-mode .
                       "(setq zqxidentifiertypo \"zqxstringtypo\")\n(defun example () \"zqxdocstringtypo\" nil)\n;; zqxcommenttypo\n")
                      (python-mode .
@@ -181,7 +181,7 @@
                       "{ zqxidentifiertypo = \"zqxstringtypo\"; }\n# zqxcommenttypo\n")
                      (go-ts-mode .
                       "package main\nvar zqxidentifiertypo = \"zqxstringtypo\"\n// zqxcommenttypo\n")
-                     (yaml-mode .
+                     (yaml-ts-mode .
                       "zqxidentifiertypo: \"zqxstringtypo\"\n# zqxcommenttypo\n")))
     (with-temp-buffer
       (insert (cdr fixture))
@@ -190,7 +190,7 @@
       (should (equal (my/editing-test-misspellings)
                      (pcase (car fixture)
                        ('emacs-lisp-mode '("zqxcommenttypo" "zqxdocstringtypo"))
-                       ('yaml-mode '("zqxcommenttypo" "zqxstringtypo"))
+                       ('yaml-ts-mode '("zqxcommenttypo" "zqxstringtypo"))
                        (_ '("zqxcommenttypo"))))))))
 
 (ert-deftest my/jinx-dictionaries-and-language-switching ()

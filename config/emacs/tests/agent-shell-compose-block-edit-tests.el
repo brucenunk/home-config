@@ -288,17 +288,19 @@
         (agent-shell-compose-block-edit-cancel)))))
 
 (ert-deftest agent-shell-compose-block-edit-yaml-policy-matches-fontification ()
-  (skip-unless (require 'yaml-mode nil t))
-  (let ((agent-shell-compose-language-modes '(("yaml" . yaml-mode)))
-        (yaml-mode-hook nil))
+  (require 'yaml-ts-mode)
+  (skip-unless (treesit-ready-p 'yaml t))
+  (let ((agent-shell-compose-language-modes '(("yaml" . yaml-ts-mode)))
+        (major-mode-remap-alist (cons '(yaml-mode . yaml-ts-mode) major-mode-remap-alist))
+        (yaml-ts-mode-hook nil))
     (dolist (markup '(org markdown))
       (agent-shell-compose-block-edit-test--with-editor markup
           (agent-shell-compose-block-edit-test--draft markup "yaml" "key: value\n")
-        (should (eq major-mode 'yaml-mode))
+        (should (eq major-mode 'yaml-ts-mode))
         (should-not buffer-file-name)
         (with-current-buffer source
           (font-lock-ensure)
-          (should (memq 'font-lock-variable-name-face (agent-shell-compose-test--faces "key"))))
+          (should (memq 'font-lock-property-use-face (agent-shell-compose-test--faces "key"))))
         (agent-shell-compose-block-edit-cancel)))))
 
 (provide 'agent-shell-compose-block-edit-tests)
