@@ -69,7 +69,7 @@ Use refs/heads/ to disambiguate local branches named after a remote."
                  (string-remove-suffix ".git" name)))
          (root (expand-file-name (concat (file-remote-p default-directory) my/project-worktree-root) "/"))
          (parent (file-name-concat root repo))
-         (stem (format-time-string "adhoc-%Y%m%d-%H%M%S" nil t))
+         (stem (format-time-string "jamesl-%Y%m%d-%H%M%S" nil t))
          (number 0)
          branch directory available)
     (while (not available)

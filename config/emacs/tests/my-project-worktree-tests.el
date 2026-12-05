@@ -58,6 +58,11 @@
       (should (derived-mode-p 'dired-mode))
       (should (equal (file-name-directory (directory-file-name default-directory))
                      (expand-file-name "checkout/" my/project-worktree-root)))
+      ;; The new directory and branch share the generated name.
+      (let ((name (file-name-nondirectory (directory-file-name default-directory))))
+        (should (string-prefix-p "jamesl-" name))
+        (should (equal (my/project-worktree-test--git default-directory "branch" "--show-current")
+                       name)))
       (should (equal (my/project-worktree-test--git default-directory "rev-parse" "HEAD")
                      (my/project-worktree-test--git origin "rev-parse" "HEAD")))
       (should (equal old (my/project-worktree-test--git checkout "rev-parse" "HEAD")))

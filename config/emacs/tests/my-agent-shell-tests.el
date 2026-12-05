@@ -1332,6 +1332,13 @@ When BARE is non-nil, use a bare source like the supported launcher layout."
       (should (<= (+ (nth 2 run) (string-width (car run))) 8)))
     (should (> (apply #'max (mapcar (lambda (run) (nth 3 run)) narrow)) 2))))
 
+(ert-deftest my/agent-shell-header-hides-model-provider ()
+  ;; A provider-qualified label should display only its model portion.
+  (let ((model (my/agent-shell-test--header-model)))
+    (setf (map-elt model :model-name) "openai-proxy/GPT-6.2 Sol")
+    (let ((identity-row (car (my/agent-shell-header--fields model))))
+      (should (equal (mapconcat #'car identity-row " · ") "Pi · GPT-6.2 Sol · medium")))))
+
 (ert-deftest my/agent-shell-header-native-installation-and-redisplay ()
   (my/agent-shell-test--isolated
     (let* ((shell (my/agent-shell-test--shell))

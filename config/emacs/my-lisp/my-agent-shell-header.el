@@ -93,7 +93,8 @@ Cache briefly because viewport updates can rebuild models frequently."
     (list
      (delq nil (list (cons (or (map-elt model :buffer-name) "Agent") 'default)
                      (when-let* ((name (map-elt model :model-name)))
-                       (cons name 'my/agent-shell-header-model))
+                       (cons (replace-regexp-in-string "\\`[^/]+/" "" name)
+                             'my/agent-shell-header-model))
                      (when thought (cons thought 'shadow))
                      (when (and mode (not (equal (downcase mode) (downcase (or thought "")))))
                        (cons mode 'shadow))))
