@@ -87,10 +87,8 @@
                 (should-not (featurep 'excali))
                 (should (equal (alist-get 'nix-ts-mode my/eglot-mode-server-executables)
                                "nixd"))
-                (dolist (command '(my/agent-session-start-from-file
-                                   my/agent-session-start-new-worktree
-                                   my/agent-session-start-in-directory))
-                  (should (commandp command)))
+                (should (commandp 'my/project-worktree-create))
+                (should-not (featurep 'my-project-worktree))
                 (should (eq denote-file-type 'org)))))))
       (ert-info ((buffer-string)) (should (equal status 0))))))
 

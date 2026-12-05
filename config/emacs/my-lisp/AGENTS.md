@@ -12,10 +12,6 @@ Before modifying or creating my-lisp files:
 
 - [ ] Follow-up note code owns file identity only, not capture UI, templates,
   Git, agent sessions, worktrees, status transitions, or dependency orchestration.
-- [ ] Explicit human-operated launches belong in `my-agent-session.el`, not task
-  note identity; the launcher may create
-  disposable worktrees and conversations, but owns no
-  agent-to-agent orchestration, automatic cleanup or task lifecycle.
 - [ ] Function names follow `my/<noun>-<verb>`; predicates end in `-p`.
 - [ ] New internals use `my/<module>--...`; cross-module callers use public APIs.
 - [ ] Public and interactive functions have `;;;###autoload`.
@@ -39,8 +35,8 @@ Review changed modules and their direct callers/consumers for:
 
 - **UI-thread stalls:** do not add synchronous broad scans, repair, or recomputation
   to interactive/read paths. Use bounded reads and explicit freshness work.
-- **Mixed responsibilities:** keep launch and file configuration
-  in their existing narrow owners.
+- **Mixed responsibilities:** keep project operations independent of agent
+  sessions and note identity.
 - **Split state ownership:** avoid duplicate sources of truth; prefer native file
   and Denote state over custom indexes or caches.
 - **Internal API leakage:** do not call another module's `my/<module>--*` helper.
@@ -59,7 +55,7 @@ my/denote-task-directory
 ```
 
 Internals use a double dash after the module prefix, for example
-`my/agent-session--task-read`. Internals are not interactive, not autoloaded, and
+`my/project-worktree--resolve-base`. Internals are not interactive, not autoloaded, and
 not called outside their owning module.
 
 ## File Structure

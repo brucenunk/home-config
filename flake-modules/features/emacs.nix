@@ -264,6 +264,8 @@ in
               export MY_EMACS_SOURCE=${../../config/emacs}
               emacs --batch -Q ${emacsTestPaths} \
                 -l my-emacs-literate-tests -f ert-run-tests-batch-and-exit
+              emacs --batch -Q ${emacsTestPaths} \
+                -l my-project-worktree-tests -f ert-run-tests-batch-and-exit
               # Retain Nix site-start so programming-mode spelling fixtures find grammars.
               emacs --batch -q ${emacsTestPaths} \
                 -l my-emacs-editing-tests -f ert-run-tests-batch-and-exit
@@ -389,9 +391,6 @@ in
                 -f ert-run-tests-batch-and-exit
               emacs --batch -Q -l ${agentShellGc.src}/tests/agent-shell-gc-tests.el \
                 -f ert-run-tests-batch-and-exit
-              emacs --batch -Q ${emacsTestPaths} \
-                --eval '(progn (require (quote agent-shell-gc)) (advice-add (quote agent-shell-gc-mode) :override (quote ignore)))' \
-                -l my-agent-session-tests -f ert-run-tests-batch-and-exit
               emacs --batch -Q ${emacsTestPaths} \
                 -l my-agent-shell-tests -f ert-run-tests-batch-and-exit
               emacs --batch -Q ${emacsTestPaths} \

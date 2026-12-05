@@ -54,9 +54,8 @@
                     (expand-file-name "20261022T100002--regular-note.org" denote-directory))
         (should-not (my/denote-task-file-p))))))
 
-(ert-deftest my/denote-task-identity-does-not-load-capture-or-catalogue ()
-  (should-not (fboundp 'my/denote-task))
-  (should-not (featurep 'my-agent-catalogue)))
+(ert-deftest my/denote-task-identity-does-not-load-capture ()
+  (should-not (fboundp 'my/denote-task)))
 
 (provide 'my-denote-task-tests)
 ;;; my-denote-task-tests.el ends here

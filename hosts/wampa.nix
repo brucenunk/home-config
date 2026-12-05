@@ -14,13 +14,6 @@ let
     port = 18765;
   };
 
-  git = {
-    repositories = {
-      "brucenunk/home-config".path = "/home/james/work/home-config";
-      "brucenunk/nixos-config".path = "/home/james/work/nixos-config";
-      "brucenunk/qmk_firmware".path = "/home/james/work/qmk_firmware";
-    };
-  };
   piModels = import ../config/pi/wampa-relay-models.nix {
     bedrockBaseUrl = "http://127.0.0.1:18766/bedrock";
     openAIBaseUrl = "http://127.0.0.1:18765/openai/v1";
@@ -44,7 +37,6 @@ in
 
       {
         imports = [
-          config.flake.modules.homeManager.agent-catalogue
           config.flake.modules.homeManager.agents
           config.flake.modules.homeManager.battery-alerts
           config.flake.modules.homeManager.bazel
@@ -62,7 +54,6 @@ in
           config.flake.modules.homeManager.icons-and-cursors
           config.flake.modules.homeManager.kube
           config.flake.modules.homeManager.language-servers
-          config.flake.modules.homeManager.machines
           config.flake.modules.homeManager.niri
           config.flake.modules.homeManager.notifications
           config.flake.modules.homeManager.packages
@@ -98,12 +89,6 @@ in
           models = piModels;
           modelsFileName = "pi-models-wampa.json";
           settingsDefaults = ../config/pi/settings-wampa.json;
-        };
-
-        brucenunk.homeManager.machines.wampa = {
-          isLocal = true;
-          repositories = git.repositories;
-          models = piModels;
         };
 
         programs.git.settings.user.email = "bruce.nunk@gmail.com";
