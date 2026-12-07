@@ -9,7 +9,7 @@
 
 ;; Implementation for the configuration in my-emacs.org.
 ;; Public functions/commands:
-;;   - my/denote-startup-buffer
+;;   - my/denote-docs
 ;;   - my/denote-startup
 ;;   - my/denote-task-auto-revert-enable-after-save
 ;;   - my/denote-task-auto-revert-enable-maybe
@@ -36,31 +36,35 @@ with avoiding redundant reverts during rapid agent edits."
 (defvar-local my/denote-task-auto-revert-debounce-timer nil
   "Debounce timer for task file auto-revert notifications.")
 
-(defvar my/denote-startup-notes-buffer nil
-  "Reusable notes buffer for empty startup and no-file clients.")
+(defvar my/denote-docs-buffer nil
+  "Reusable Denote documents buffer.")
 
 ;;;###autoload
-(defun my/denote-startup-buffer ()
-  "Return all Denote files sorted by title ascending, or the scratch buffer.
-Do not leave the caller's window layout changed while preparing the buffer."
-  (let ((scratch (get-scratch-buffer-create)))
-    (if (not (file-directory-p denote-directory))
-        scratch
-      (save-window-excursion
-        (if (and (buffer-live-p my/denote-startup-notes-buffer)
-                 (with-current-buffer my/denote-startup-notes-buffer
-                   (derived-mode-p 'dired-mode)))
-            (progn
-              (switch-to-buffer my/denote-startup-notes-buffer)
-              (revert-buffer nil t))
-          (switch-to-buffer scratch)
-          ;; Denote falls back to this default even for an explicit nil REVERSE.
-          (let ((denote-sort-dired-default-reverse-sort nil))
-            (denote-sort-dired "" 'title nil nil)))
-        (if (derived-mode-p 'dired-mode)
-            (setq my/denote-startup-notes-buffer (current-buffer))
-          (setq my/denote-startup-notes-buffer nil)
-          scratch)))))
+(defun my/denote-docs (&optional display)
+  "Return a Dired buffer of Denote files sorted by title, or scratch.
+Interactively or with DISPLAY non-nil, switch to the returned buffer."
+  (interactive (list t))
+  (let* ((scratch (get-scratch-buffer-create))
+         (buffer
+          (if (not (file-directory-p denote-directory))
+              scratch
+            (save-window-excursion
+              (if (and (buffer-live-p my/denote-docs-buffer)
+                       (with-current-buffer my/denote-docs-buffer
+                         (derived-mode-p 'dired-mode)))
+                  (progn
+                    (switch-to-buffer my/denote-docs-buffer)
+                    (revert-buffer nil t))
+                (switch-to-buffer scratch)
+                ;; Denote falls back to this default even for an explicit nil REVERSE.
+                (let ((denote-sort-dired-default-reverse-sort nil))
+                  (denote-sort-dired "" 'title nil nil)))
+              (setq my/denote-docs-buffer
+                    (when (derived-mode-p 'dired-mode) (current-buffer)))
+              (or my/denote-docs-buffer scratch)))))
+    (when display
+      (switch-to-buffer buffer))
+    buffer))
 
 ;;;###autoload
 (defun my/denote-startup ()
@@ -69,8 +73,8 @@ Install `initial-buffer-choice' afterward for future no-file clients."
   (when (and (not noninteractive)
              (not (daemonp))
              (eq (current-buffer) (get-buffer "*scratch*")))
-    (switch-to-buffer (my/denote-startup-buffer)))
-  (setq initial-buffer-choice #'my/denote-startup-buffer))
+    (switch-to-buffer (my/denote-docs)))
+  (setq initial-buffer-choice #'my/denote-docs))
 
 ;;;###autoload
 (defun my/denote-task-auto-revert-enable-after-save ()

@@ -38,7 +38,7 @@
 (ert-deftest my/denote-startup-sorts-all-files-by-title-ascending ()
   (let* ((root (make-temp-file "denote-startup-" t))
          (denote-directory root)
-         (my/denote-startup-notes-buffer nil)
+         (my/denote-docs-buffer nil)
          ;; Startup must not depend on interactive settings or prompt history.
          (denote-sort-dired-default-sort-component 'identifier)
          (denote-sort-dired-default-reverse-sort t)
@@ -54,9 +54,13 @@
               (make-directory (file-name-directory file) t)
               (write-region "" nil file nil 'silent)))
           (save-window-excursion
+            ;; Startup callers get the buffer without changing the window.
             (let ((original (window-buffer)))
-              (setq notes-buffer (my/denote-startup-buffer))
-              (should (eq (window-buffer) original))))
+              (setq notes-buffer (my/denote-docs))
+              (should (eq (window-buffer) original)))
+            ;; Invoking the command displays the same view.
+            (call-interactively #'my/denote-docs)
+            (should (eq (window-buffer) notes-buffer)))
           (with-current-buffer notes-buffer
             (should (derived-mode-p 'dired-mode))
             (should (equal denote-sort-dired--last-arguments
@@ -71,45 +75,45 @@
 
 (ert-deftest my/denote-startup-falls-back-for-empty-or-missing-directory ()
   (let ((root (make-temp-file "denote-empty-startup-" t))
-        (my/denote-startup-notes-buffer nil))
+        (my/denote-docs-buffer nil))
     (unwind-protect
         (dolist (denote-directory (list root (expand-file-name "missing/" root)))
-          (should (eq (my/denote-startup-buffer) (get-scratch-buffer-create))))
+          (should (eq (my/denote-docs) (get-scratch-buffer-create))))
       (delete-directory root t))))
 
 (ert-deftest my/denote-startup-reuses-refreshes-and-recreates-notes-buffer ()
   (let* ((root (make-temp-file "denote-repeated-startup-" t))
          (denote-directory root)
-         (my/denote-startup-notes-buffer nil)
+         (my/denote-docs-buffer nil)
          (old (expand-file-name "20261029T100000--old.org" root))
          (new (expand-file-name "20261030T100000--new.org" root)))
     (unwind-protect
         (progn
           (write-region "" nil old nil 'silent)
-          (let ((first (my/denote-startup-buffer)))
+          (let ((first (my/denote-docs)))
             (write-region "" nil new nil 'silent)
-            (should (eq (my/denote-startup-buffer) first))
+            (should (eq (my/denote-docs) first))
             (with-current-buffer first
               (should (equal (cdr dired-directory)
                              (list (file-name-nondirectory new)
                                    (file-name-nondirectory old)))))
             (kill-buffer first)
-            (let ((second (my/denote-startup-buffer)))
+            (let ((second (my/denote-docs)))
               (should (buffer-live-p second))
               (should-not (eq first second))
               (delete-file old)
               (delete-file new)
-              (should (eq (my/denote-startup-buffer) (get-scratch-buffer-create)))
+              (should (eq (my/denote-docs) (get-scratch-buffer-create)))
               (kill-buffer second))))
-      (when (buffer-live-p my/denote-startup-notes-buffer)
-        (kill-buffer my/denote-startup-notes-buffer))
+      (when (buffer-live-p my/denote-docs-buffer)
+        (kill-buffer my/denote-docs-buffer))
       (delete-directory root t))))
 
 (ert-deftest my/denote-startup-preserves-requested-buffers ()
   (let ((noninteractive nil)
         (initial-buffer-choice nil))
     (cl-letf (((symbol-function 'daemonp) (lambda () nil))
-              ((symbol-function 'my/denote-startup-buffer)
+              ((symbol-function 'my/denote-docs)
                (lambda () (ert-fail "Replaced an explicitly requested buffer"))))
       (dolist (mode '(org-mode dired-mode fundamental-mode))
         (with-temp-buffer
@@ -117,21 +121,21 @@
           (let ((original (current-buffer)))
             (my/denote-startup)
             (should (eq (current-buffer) original)))))
-      (should (eq initial-buffer-choice #'my/denote-startup-buffer)))))
+      (should (eq initial-buffer-choice #'my/denote-docs)))))
 
 (ert-deftest my/denote-startup-shows-notes-only-on-empty-interactive-startup ()
   (let ((initial-buffer-choice nil)
         (notes (generate-new-buffer " *startup-notes-test*")))
     (unwind-protect
         (save-window-excursion
-          (cl-letf (((symbol-function 'my/denote-startup-buffer) (lambda () notes)))
+          (cl-letf (((symbol-function 'my/denote-docs) (lambda () notes)))
             (dolist (state '((nil nil t) (nil t nil) (t nil nil)))
               (let ((noninteractive (nth 0 state)))
                 (cl-letf (((symbol-function 'daemonp) (lambda () (nth 1 state))))
                   (switch-to-buffer (get-scratch-buffer-create))
                   (my/denote-startup)
                   (should (eq (eq (current-buffer) notes) (nth 2 state)))
-                  (should (eq initial-buffer-choice #'my/denote-startup-buffer)))))))
+                  (should (eq initial-buffer-choice #'my/denote-docs)))))))
       (kill-buffer notes))))
 
 (ert-deftest my/denote-ordinary-bindings-remain-without-capture-or-templates ()
