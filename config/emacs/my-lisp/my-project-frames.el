@@ -81,17 +81,21 @@ With REUSE-STARTUP, prefer an eligible startup frame to making a new one."
 (defun my/project-switch-in-frame (directory)
   "Pick a project action and run it in the frame for DIRECTORY."
   (interactive (list (funcall project-prompter)))
+  ;; A background lookup on a disconnected TRAMP host can cache a miss.
+  ;; Retry explicitly, without letting project.el prompt for another directory.
+  (let ((project-current-directory-override directory)
+        (project-vc-cache-timeout (if (file-remote-p directory) 0 project-vc-cache-timeout)))
+    (setq directory (project-root (project-current t))))
   ;; Resolve the native menu before creating a frame. A worktree action
   ;; starts from the source checkout but only opens the destination frame.
-  (let* ((project (project-current nil directory))
-         (directory (if project (project-root project) directory))
-         (project-switch-commands
-          (if (symbolp project-switch-commands)
-              project-switch-commands
-            (project--switch-project-command directory))))
-    (unless (eq project-switch-commands #'my/project-worktree-create)
+  (let ((command (if (symbolp project-switch-commands)
+                     project-switch-commands
+                   (project--switch-project-command directory))))
+    (unless (eq command #'my/project-worktree-create)
       (my/project-frames--select directory))
-    (project-switch-project directory)))
+    (let ((default-directory directory)
+          (project-current-directory-override directory))
+      (call-interactively command))))
 
 (provide 'my-project-frames)
 ;;; my-project-frames.el ends here
