@@ -25,13 +25,13 @@
       (string-trim (buffer-string)))))
 
 (defun my/agent-shell-header--identity (model)
-  "Add repository and branch identity to MODEL outside redisplay.
+  "Add repository identity to MODEL outside redisplay.
 Cache briefly because viewport updates can rebuild models frequently."
   (let ((directory (agent-shell-cwd)))
     (unless (and (equal directory (nth 0 my/agent-shell-header--identity-cache))
                  (< (- (float-time) (or (nth 1 my/agent-shell-header--identity-cache) 0)) 5))
       (let* ((default-directory directory)
-             (identity
+             (repository
               (condition-case nil
                   ;; Presentation must never establish a TRAMP connection.
                   (when-let* (((not (file-remote-p directory)))
@@ -46,27 +46,29 @@ Cache briefly because viewport updates can rebuild models frequently."
                            (origin-name (and origin (car (last (split-string
                                                                (directory-file-name origin)
                                                                "[:/]" t)))))
-                           (repo (if origin-name
-                                     (string-remove-suffix ".git" origin-name)
-                                   (if (member name '(".git" ".bare" "master.git"))
-                                     (file-name-nondirectory
-                                      (directory-file-name (file-name-directory common)))
-                                     (string-remove-suffix ".git" name))))
-                           (branch (my/agent-shell-header--git
-                                    "symbolic-ref" "--quiet" "--short" "HEAD")))
-                      (cons repo (or branch
-                                     (when-let* ((sha (my/agent-shell-header--git
-                                                      "rev-parse" "--short" "HEAD")))
-                                       (concat "detached@" sha))))))
+                           (repo (or origin-name
+                                     (if (member name '(".git" ".bare" "master.git"))
+                                         (file-name-nondirectory
+                                          (directory-file-name (file-name-directory common)))
+                                       name))))
+                      (string-remove-suffix ".git" repo)))
                 (error nil))))
         (setq my/agent-shell-header--identity-cache
-              (list directory (float-time) identity))))
-    (append `((:my-repository . ,(or (car (nth 2 my/agent-shell-header--identity-cache))
+              (list directory (float-time) repository))))
+    (append `((:my-repository . ,(or (nth 2 my/agent-shell-header--identity-cache)
                                    (map-elt model :project-name)))
-              (:my-branch . ,(cdr (nth 2 my/agent-shell-header--identity-cache)))
               (:my-menu . ,(when (derived-mode-p 'agent-shell-mode)
                              (agent-shell--mode-line-combined-menu))))
             model)))
+
+(defun my/agent-shell-header--make-model (original state &rest args)
+  "Add session title and repository to ORIGINAL's model for STATE and ARGS."
+  (let* ((model (my/agent-shell-header--identity (apply original state args)))
+         (title (map-nested-elt state '(:session :title)))
+         (title (and title (string-trim (replace-regexp-in-string "[[:space:]\r\n]+" " " title)))))
+    (unless (or (null title) (string-empty-p title))
+      (push (cons :my-session-title title) model))
+    model))
 
 (defun my/agent-shell-header--context-face (face)
   "Translate upstream context FACE without changing its thresholds."
@@ -98,16 +100,31 @@ Cache briefly because viewport updates can rebuild models frequently."
                      (when thought (cons thought 'shadow))
                      (when (and mode (not (equal (downcase mode) (downcase (or thought "")))))
                        (cons mode 'shadow))))
-     (delq nil (list (cons (or (map-elt model :my-repository)
-                              (map-elt model :project-name) "") 'shadow)
-                     (when-let* ((branch (map-elt model :my-branch)))
-                       (cons branch 'font-lock-constant-face))))
+     (when-let* ((repo (or (map-elt model :my-repository) (map-elt model :project-name)))
+                 ((not (string-empty-p repo))))
+       (list (cons repo 'shadow)))
      (when context
        ;; The detailed indicator is escaped for mode-line interpretation.
        (cons (replace-regexp-in-string "%%" "%" context)
              (or (get-text-property 0 'face context) 'shadow)))
      (when activity
-       (cons (concat activity (or busy-frame "")) 'font-lock-keyword-face)))))
+       (cons (concat activity (or busy-frame "")) 'font-lock-keyword-face))
+     (map-elt model :my-session-title))))
+
+(defun my/agent-shell-header--fit-title (title width measure)
+  "Fit TITLE in WIDTH using MEASURE without breaking grapheme clusters."
+  (when (and title (> width 0))
+    (cond
+     ((<= (funcall measure title) width) title)
+     ((<= (funcall measure "…") width)
+      (let ((prefix ""))
+        (catch 'full
+          (dolist (glyph (string-glyph-split title))
+            (when (> (funcall measure (concat prefix glyph "…")) width)
+              (throw 'full nil))
+            (setq prefix (concat prefix glyph))))
+        (unless (string-empty-p prefix)
+          (concat (string-trim-right prefix) "…")))))))
 
 (defun my/agent-shell-header--layout (fields width measure)
   "Lay out FIELDS within WIDTH using MEASURE for text widths.
@@ -150,6 +167,14 @@ right-aligned on their respective rows, wrapping when needed."
       (right-field (nth 2 fields))
       (setq x 0 row (1+ row))
       (fields-row (nth 1 fields))
+      (let* ((activity (nth 3 fields))
+             (separator (if (> x 0) " · " ""))
+             (reserved (if activity (+ (funcall measure "  ") (funcall measure (car activity))) 0))
+             (title (my/agent-shell-header--fit-title
+                     (nth 4 fields) (- width x reserved (funcall measure separator)) measure)))
+        (when title
+          (emit separator 'shadow)
+          (emit title 'default)))
       (right-field (nth 3 fields)))
     (nreverse runs)))
 
@@ -176,6 +201,18 @@ right-aligned on their respective rows, wrapping when needed."
                   :fill (agent-shell--svg-fill-color face))))
     svg))
 
+(defun my/agent-shell-header--text (fields width)
+  "Render FIELDS within a single text header line of WIDTH columns."
+  (let* ((left (append (nth 0 fields) (delq nil (list (nth 2 fields))) (nth 1 fields)))
+         (activity (nth 3 fields))
+         (reserved (string-width (mapconcat #'car (append left (and activity (list activity))) " · ")))
+         (title (my/agent-shell-header--fit-title (nth 4 fields) (- width reserved 3) #'string-width)))
+    (replace-regexp-in-string
+     "%" "%%"
+     (mapconcat (lambda (entry) (propertize (car entry) 'face (cdr entry)))
+                (append left (and title (list (cons title 'default))) (and activity (list activity)))
+                " · "))))
+
 (defun my/agent-shell-header--display (model)
   "Render MODEL for the window being redisplayed, using a bounded cache."
   (let* ((window (selected-window))
@@ -189,6 +226,7 @@ right-aligned on their respective rows, wrapping when needed."
                                              font-size (frame-char-height frame))))
                         model))
          (width (window-body-width window t))
+         (columns (window-body-width window))
          (fields (my/agent-shell-header--fields model))
          (graphic (and (eq agent-shell-header-style 'graphical)
                        (display-graphic-p) (image-type-available-p 'svg)))
@@ -205,7 +243,7 @@ right-aligned on their respective rows, wrapping when needed."
          (key (list fields graphic underline (map-elt model :my-menu)
                     (when-let* ((context (map-elt model :context-indicator)))
                       (get-text-property 0 'help-echo context))
-                    width (map-elt model :font-size)
+                    width columns (map-elt model :font-size)
                     (map-elt model :font-height) (frame-char-height)
                     (mapcar (lambda (face) (face-foreground face nil t))
                             '(default shadow my/agent-shell-header-model
@@ -216,13 +254,7 @@ right-aligned on their respective rows, wrapping when needed."
                          (propertize " " 'display
                                      (svg-image (my/agent-shell-header--svg model width gap)
                                                 :ascent 'center))
-                       (replace-regexp-in-string
-                        "%" "%%"
-                        (mapconcat
-                         (lambda (entry) (propertize (car entry) 'face (cdr entry)))
-                         (delq nil (append (nth 0 fields) (list (nth 2 fields))
-                                           (nth 1 fields) (list (nth 3 fields))))
-                         " · ")))))
+                       (my/agent-shell-header--text fields columns))))
           (when graphic
             ;; The trailing fill must share the separator's raised position.
             (setq text (propertize
@@ -255,11 +287,26 @@ right-aligned on their respective rows, wrapping when needed."
     ;; Evaluated per window: a shared buffer can have two different widths.
     `(:eval (my/agent-shell-header--display ',model))))
 
+(defun my/agent-shell-header--refresh-title (_event)
+  "Rebuild the shell and any existing viewport header after a title change."
+  (agent-shell--update-header-and-mode-line)
+  (when-let* ((viewport (agent-shell-viewport--buffer :existing-only t)))
+    (with-current-buffer viewport
+      (agent-shell-viewport--update-header)))
+  (force-mode-line-update t))
+
+(defun my/agent-shell-header--subscribe ()
+  "Refresh this shell's headers when its title changes."
+  (agent-shell-subscribe-to :shell-buffer (current-buffer)
+                           :event 'session-title-changed
+                           :on-event #'my/agent-shell-header--refresh-title))
+
 (defun my/agent-shell-header-setup ()
   "Install the compact header after agent-shell loads."
-  (advice-add 'agent-shell--make-header-model :filter-return #'my/agent-shell-header--identity)
+  (advice-add 'agent-shell--make-header-model :around #'my/agent-shell-header--make-model)
   (advice-add 'agent-shell--context-usage-face :filter-return #'my/agent-shell-header--context-face)
-  (advice-add 'agent-shell--render-header-model :around #'my/agent-shell-header--render))
+  (advice-add 'agent-shell--render-header-model :around #'my/agent-shell-header--render)
+  (add-hook 'agent-shell-mode-hook #'my/agent-shell-header--subscribe))
 
 (provide 'my-agent-shell-header)
 ;;; my-agent-shell-header.el ends here

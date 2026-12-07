@@ -1288,12 +1288,7 @@ When BARE is non-nil, use a bare source like the supported launcher layout."
              (default-directory (file-name-as-directory (cadr repo)))
              (my/agent-shell-header--identity-cache nil)
              (model (my/agent-shell-header--identity '((:project-name . "task")))))
-        (should (equal (map-elt model :my-repository) (if bare "bare" "ordinary")))
-        (should (equal (map-elt model :my-branch) "task"))
-        (my/agent-shell-test--git default-directory "checkout" "--detach" "-q")
-        (setq my/agent-shell-header--identity-cache nil)
-        (should (string-prefix-p
-                 "detached@" (map-elt (my/agent-shell-header--identity nil) :my-branch)))))))
+        (should (equal (map-elt model :my-repository) (if bare "bare" "ordinary")))))))
 
 (ert-deftest my/agent-shell-header-remote-and-non-git-fallback ()
   (my/agent-shell-test--isolated
@@ -1305,8 +1300,7 @@ When BARE is non-nil, use a bare source like the supported launcher layout."
       (cl-letf (((symbol-function 'process-file)
                  (lambda (&rest _) (ert-fail "Header attempted remote I/O"))))
         (let ((model (my/agent-shell-header--identity '((:project-name . "task")))))
-          (should (equal (map-elt model :my-repository) "task"))
-          (should-not (map-elt model :my-branch)))))))
+          (should (equal (map-elt model :my-repository) "task")))))))
 
 (defun my/agent-shell-test--header-model ()
   "Return a model with native usage text and representative session fields."
@@ -1314,7 +1308,7 @@ When BARE is non-nil, use a bare source like the supported launcher layout."
     (copy-tree `((:buffer-name . "Pi") (:model-name . "GPT-6.1 Sol")
       (:thought-level-name . "Thinking: medium")
       (:mode-name . "Thinking: medium") (:position . "1/1") (:status . "Edit")
-      (:my-repository . "home-config") (:my-branch . "adhoc-tntlz1")
+      (:my-repository . "home-config")
       (:font-height . 20) (:font-size . 16)
       (:context-indicator . ,(agent-shell--context-usage-indicator-detailed usage 84000 200000))))))
 
@@ -1338,6 +1332,41 @@ When BARE is non-nil, use a bare source like the supported launcher layout."
     (setf (map-elt model :model-name) "openai-proxy/GPT-6.2 Sol")
     (let ((identity-row (car (my/agent-shell-header--fields model))))
       (should (equal (mapconcat #'car identity-row " · ") "Pi · GPT-6.2 Sol · medium")))))
+
+(ert-deftest my/agent-shell-header-fits-title-without-wrapping ()
+  ;; Reserve space for the busy indicator before fitting the title.
+  (let* ((fields '((("Pi" . default)) (("repo" . shadow)) nil ("busy" . shadow)
+                  "A long session title"))
+         (wide (my/agent-shell-header--layout fields 40 #'string-width))
+         (narrow (my/agent-shell-header--layout fields 18 #'string-width))
+         (tiny (my/agent-shell-header--layout fields 11 #'string-width)))
+    (should (equal (assoc "A long session title" wide) '("A long session title" default 7 1)))
+    (should (equal (mapcar #'car narrow) '("Pi" "repo" " · " "A lo…" "busy")))
+    (should (equal (assoc "busy" narrow) '("busy" shadow 14 1)))
+    (should (equal (mapcar #'car tiny) '("Pi" "repo" "busy")))
+    (should (equal (my/agent-shell-header--text fields 26) "Pi · repo · A long… · busy"))
+    (should (equal (my/agent-shell-header--text fields 17) "Pi · repo · busy"))))
+
+(ert-deftest my/agent-shell-header-refreshes-title-in-shell-and-viewport ()
+  (my/agent-shell-test--isolated
+    (let* ((agent-shell-header-style 'text)
+           (shell (my/agent-shell-test--shell))
+           (viewport (agent-shell-viewport--buffer :shell-buffer shell)))
+      ;; Start without a title, then simulate the fallback and a rename.
+      (with-current-buffer shell
+        (setf (map-elt agent-shell--state :session)
+              (cons (cons :title nil) (map-elt agent-shell--state :session))))
+      (dolist (buffer (list shell viewport))
+        (with-current-buffer buffer
+          (should-not (map-elt (cadr (cadadr header-line-format)) :my-session-title))))
+      (dolist (change '(("First prompt\n  with a second line" . "First prompt with a second line")
+                        ("Renamed session" . "Renamed session")))
+        (with-current-buffer shell
+          (agent-shell--set-session-title (car change)))
+        (dolist (buffer (list shell viewport))
+          (with-current-buffer buffer
+            (should (equal (map-elt (cadr (cadadr header-line-format)) :my-session-title)
+                           (cdr change)))))))))
 
 (ert-deftest my/agent-shell-header-native-installation-and-redisplay ()
   (my/agent-shell-test--isolated
@@ -1397,7 +1426,7 @@ When BARE is non-nil, use a bare source like the supported launcher layout."
          (agent-shell-header-style 'text)
          (my/agent-shell-header--render-cache nil))
     (setf (map-elt model :my-repository) "100%repo"
-          (map-elt model :my-branch) "percent%branch")
+          (map-elt model :my-session-title) "100%done")
     (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
               ((symbol-function 'image-type-available-p) (lambda (_) t))
               ((symbol-function 'my/agent-shell-header--svg) (lambda (&rest _) 'fixture))
@@ -1407,7 +1436,7 @@ When BARE is non-nil, use a bare source like the supported launcher layout."
         (should-not (get-text-property 0 'display text))
         (should (string-match-p "42%%)" text))
         (should (string-match-p "100%%repo" text))
-        (should (string-match-p "percent%%branch" text)))
+        (should (string-match-p "100%%done" text)))
       (setq agent-shell-header-style 'graphical)
       (should (get-text-property 0 'display (my/agent-shell-header--display model))))))
 
@@ -1419,11 +1448,11 @@ When BARE is non-nil, use a bare source like the supported launcher layout."
          (agent-shell-header-style 'text)
          (my/agent-shell-header--render-cache nil))
     (setf (map-elt model :my-repository) "100%repo"
-          (map-elt model :my-branch) "percent%branch")
+          (map-elt model :my-session-title) "100%done")
     (let ((text (format-mode-line `(:eval (my/agent-shell-header--display ',model)))))
       (should (string-match-p "42%)" text))
       (should (string-match-p "100%repo" text))
-      (should (string-match-p "percent%branch" text)))))
+      (should (string-match-p "100%done" text)))))
 
 (ert-deftest my/agent-shell-header-real-svg-per-window ()
   (skip-unless (and (display-graphic-p) (image-type-available-p 'svg)))

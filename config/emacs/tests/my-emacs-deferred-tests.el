@@ -171,8 +171,9 @@
        declaration
        `(should (eq (featurep 'agent-shell) ,loaded))
        '(require 'agent-shell)
-       '(should (advice-member-p #'my/agent-shell-header--identity
+       '(should (advice-member-p #'my/agent-shell-header--make-model
                                 'agent-shell--make-header-model))
+       '(should (memq #'my/agent-shell-header--subscribe agent-shell-mode-hook))
        '(should (advice-member-p #'my/agent-shell-header--context-face
                                 'agent-shell--context-usage-face))
        '(should (advice-member-p #'my/agent-shell-header--render
