@@ -6,6 +6,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'color)
 (require 'map)
 (require 'svg)
 (require 'subr-x)
@@ -178,8 +179,11 @@ right-aligned on their respective rows, wrapping when needed."
       (right-field (nth 3 fields)))
     (nreverse runs)))
 
-(defun my/agent-shell-header--svg (model width &optional bottom-padding)
-  "Build the compact SVG for MODEL at pixel WIDTH with BOTTOM-PADDING."
+(cl-defun my/agent-shell-header--svg (model width &optional bottom-padding
+                                           &key canvas-width separator-color)
+  "Lay out MODEL at pixel WIDTH with BOTTOM-PADDING.
+CANVAS-WIDTH extends the image without moving its contents.  With
+SEPARATOR-COLOR, draw a solid rule spanning the canvas."
   (let* ((fields (my/agent-shell-header--fields model))
          (size (map-elt model :font-size))
          (stride (max (map-elt model :font-height) (ceiling (* size 1.4))))
@@ -190,8 +194,9 @@ right-aligned on their respective rows, wrapping when needed."
          (measure (lambda (s) (* 1.08 (string-pixel-width s))))
          (runs (my/agent-shell-header--layout fields width measure))
          (rows (1+ (apply #'max 0 (mapcar (lambda (run) (nth 3 run)) runs))))
-         (svg (svg-create (+ width (* 2 padding))
-                          (+ (* rows stride) (* 2 padding) (or bottom-padding 0)))))
+         (canvas-width (or canvas-width (+ width (* 2 padding))))
+         (height (+ (* rows stride) (* 2 padding) (or bottom-padding 0)))
+         (svg (svg-create canvas-width height)))
     (dolist (run runs)
       (pcase-let ((`(,text ,face ,x ,row) run))
         (svg-text svg text :x (+ padding x) :y (+ padding size (* row stride))
@@ -199,6 +204,8 @@ right-aligned on their respective rows, wrapping when needed."
                   :font-size size
                   :font-weight (if (eq face 'my/agent-shell-header-model) "500" "400")
                   :fill (agent-shell--svg-fill-color face))))
+    (when separator-color
+      (svg-rectangle svg 0 (1- height) canvas-width 1 :fill separator-color))
     svg))
 
 (defun my/agent-shell-header--text (fields width)
@@ -240,7 +247,16 @@ right-aligned on their respective rows, wrapping when needed."
                                        ((stringp underline) (list :color underline))
                                        (t (list :color (face-foreground native-face frame t))))
                                  :position gap)))
-         (key (list fields graphic underline (map-elt model :my-menu)
+         (separator-color
+          (when-let* (((and graphic underline))
+                      ((memq (plist-get underline :style) '(nil line)))
+                      (color (or (plist-get underline :color)
+                                 (face-foreground native-face frame t)))
+                      (rgb (color-name-to-rgb color frame)))
+            (apply #'color-rgb-to-hex (append rgb '(2)))))
+         (canvas-width (when separator-color
+                         (- (window-pixel-width window) (window-right-divider-width window))))
+         (key (list fields graphic underline separator-color canvas-width (map-elt model :my-menu)
                     (when-let* ((context (map-elt model :context-indicator)))
                       (get-text-property 0 'help-echo context))
                     width columns (map-elt model :font-size)
@@ -252,16 +268,21 @@ right-aligned on their respective rows, wrapping when needed."
     (or (cdr (assoc key my/agent-shell-header--render-cache))
         (let* ((text (if graphic
                          (propertize " " 'display
-                                     (svg-image (my/agent-shell-header--svg model width gap)
+                                     (svg-image (my/agent-shell-header--svg
+                                                 model width gap
+                                                 :canvas-width canvas-width
+                                                 :separator-color separator-color)
                                                 :ascent 'center))
                        (my/agent-shell-header--text fields columns))))
           (when graphic
-            ;; The trailing fill must share the separator's raised position.
-            (setq text (propertize
-                        (concat text (propertize " " 'display
-                                                 '(space :align-to (+ right right-fringe right-margin))))
-                        ;; Keep the native separator above the blank footer.
-                        'face (list :underline underline))))
+            (if separator-color
+                ;; One image avoids partial redisplay at the image/spacer join.
+                (setq text (propertize text 'face '(:underline nil)))
+              ;; Preserve native styles that the SVG rule doesn't represent.
+              (setq text (propertize
+                          (concat text (propertize " " 'display
+                                                   '(space :align-to (+ right right-fringe right-margin))))
+                          'face (list :underline underline)))))
           (setq text (propertize text
                                  'help-echo (concat
                                              (when-let* ((context (map-elt model :context-indicator))
