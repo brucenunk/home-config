@@ -84,6 +84,23 @@
       (should (eq (my/mode-selection-test--select (nth 0 case) (nth 2 case))
                   (nth 1 case))))))
 
+(ert-deftest my/mode-selection-protobuf ()
+  (with-temp-buffer
+    ;; Open a proto3 buffer using the declaratively installed grammar.
+    (setq buffer-file-name (expand-file-name "example.proto" temporary-file-directory))
+    (insert "syntax = \"proto3\";\nmessage Example {\n  string name = 1;\n}\n")
+    (cl-letf (((symbol-function 'treesit-install-language-grammar)
+               (lambda (&rest _) (ert-fail "Unexpected parser installation"))))
+      (set-auto-mode)
+      (font-lock-ensure))
+    ;; The package must select the mode and fontify with the pinned grammar.
+    (should (eq major-mode 'protobuf-ts-mode))
+    (should (treesit-parser-list nil 'proto))
+    (goto-char (point-min))
+    (search-forward "message")
+    (should (eq (get-text-property (match-beginning 0) 'face)
+                'font-lock-keyword-face))))
+
 (ert-deftest my/mode-selection-bazel-buildifier-on-save ()
   ;; Starting with bazel.el already loaded must not reinstate its original modes.
   (require 'bazel)

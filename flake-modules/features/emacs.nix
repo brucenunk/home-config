@@ -66,6 +66,7 @@ let
           mixed-pitch
           nix-ts-mode
           orderless
+          protobuf-ts-mode
           pulsar
           rainbow-delimiters
           rego-mode
@@ -100,6 +101,7 @@ let
           tree-sitter-markdown
           tree-sitter-markdown-inline
           tree-sitter-nix
+          tree-sitter-proto
           tree-sitter-python
           tree-sitter-rego
           (import ../../pkgs/tree-sitter-starlark.nix { inherit pkgs; })

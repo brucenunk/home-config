@@ -1289,6 +1289,16 @@ Open =.nix= files in tree-sitter Nix mode, using the grammar supplied by Nix. La
   :mode "\\.nix\\'")
 #+end_src
 
+***** Protocol Buffers
+
+Open =.proto= files in =protobuf-ts-mode=, which targets proto3. Nix supplies the Tree-sitter grammar; this mode adds no language server or format-on-save hook.
+
+#+begin_src emacs-lisp
+(use-package protobuf-ts-mode
+  :ensure nil
+  :mode "\\.proto\\'")
+#+end_src
+
 ***** Python
 
 Enable the Ruff plugin and its formatting support in the Python language server’s workspace settings. Add the =:pylsp= entry to the existing default Eglot workspace configuration rather than replacing unrelated entries; the server environment must provide the plugin.
