@@ -16,6 +16,13 @@
   :type 'directory
   :group 'project)
 
+(defcustom my/project-worktree-rpc-timeout 180
+  "Minimum TRAMP-RPC timeout in seconds for worktree fetches and checkouts."
+  :type 'natnum
+  :group 'project)
+
+(defvar tramp-rpc-call-timeout)
+
 (defun my/project-worktree--git-result (&rest args)
   "Run Git with ARGS in `default-directory'; return (STATUS . OUTPUT)."
   (with-temp-buffer
@@ -28,6 +35,19 @@
     (unless (eq status 0)
       (user-error "Git %s failed (%s): %s" (car args) status output))
     output))
+
+(defun my/project-worktree--git-long (action &rest args)
+  "Report ACTION and run Git with ARGS, allowing longer RPC calls."
+  (message "%s…" action)
+  (condition-case err
+      (if (and (equal (file-remote-p default-directory 'method) "rpc")
+               (boundp 'tramp-rpc-call-timeout))
+          (let ((tramp-rpc-call-timeout
+                 (max tramp-rpc-call-timeout my/project-worktree-rpc-timeout)))
+            (apply #'my/project-worktree--git args))
+        (apply #'my/project-worktree--git args))
+    (remote-file-error
+     (user-error "%s failed: %s" action (error-message-string err)))))
 
 (defun my/project-worktree--default-base ()
   "Return the branch named by origin/HEAD, if it is known locally."
@@ -49,8 +69,10 @@ Use refs/heads/ to disambiguate local branches named after a remote."
       (let ((branch (substring short (1+ (length remote)))))
         (setq base (concat "refs/remotes/" short))
         (my/project-worktree--git "check-ref-format" (concat "refs/heads/" branch))
-        (my/project-worktree--git "fetch" "--no-tags" "--" remote
-                                  (format "+refs/heads/%s:%s" branch base))))
+        (my/project-worktree--git-long
+         (format "Fetching %s/%s" remote branch)
+         "fetch" "--no-auto-maintenance" "--no-tags" "--" remote
+         (format "+refs/heads/%s:%s" branch base))))
      ((string-prefix-p "refs/heads/" base))
      ((string-prefix-p "refs/" base)
       (user-error "Use a local branch or a configured remote branch: %s" base))
@@ -105,8 +127,10 @@ Use refs/heads/ to disambiguate local branches named after a remote."
       (user-error "Choose a base ref"))
     (let ((commit (my/project-worktree--resolve-base base)))
       (pcase-let ((`(,branch . ,directory) (my/project-worktree--destination)))
-        (my/project-worktree--git "worktree" "add" "--no-track" "-b" branch "--"
-                                  (file-local-name directory) commit)
+        (my/project-worktree--git-long
+         (format "Creating worktree %s" branch)
+         "worktree" "add" "--no-track" "-b" branch "--"
+         (file-local-name directory) commit)
         (file-name-as-directory directory)))))
 
 (provide 'my-project-worktree)

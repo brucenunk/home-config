@@ -1063,7 +1063,7 @@ The registration above connects =excali:= links, previews and publication export
 
 Use =C-x p p= to pick a project and action. Reuse a frame by checkout root, so each linked worktree has its own frame. [[file:my-lisp/my-project-frames.el][The project frame helper]] handles reuse instead of =beframe-functions-in-frames=, which requests a fresh frame each time.
 
-In the project switch menu, press =w= then =a= to create a Git worktree and start a fresh Pi session there without a session picker, or =w= then =d= to create one and open its root in Dired. After Git succeeds, reuse the startup frame if it is unassigned and shows only untouched =*scratch*=; otherwise open a separate worktree frame. The base defaults to =origin/HEAD= when known locally; choosing a remote branch fetches it first, and choosing a local branch does not.
+In the project switch menu, press =w= then =a= to create a Git worktree and start a fresh Pi session there without a session picker, or =w= then =d= to create one and open its root in Dired. After Git succeeds, reuse the startup frame if it is unassigned and shows only untouched =*scratch*=; otherwise open a separate worktree frame. The base defaults to =origin/HEAD= when known locally; choosing a remote branch fetches it first without triggering automatic Git maintenance, and choosing a local branch does not fetch. For TRAMP-RPC, the fetch and checkout use at least =my/project-worktree-rpc-timeout= seconds each; other calls keep the normal timeout.
 
 Fill the project list manually with =M-x project-remember-projects-under= on =~/work/= or a TRAMP directory. With no prefix argument, it scans only immediate children. Keep Emacs's default recency order.
 

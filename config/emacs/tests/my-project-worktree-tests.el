@@ -85,6 +85,37 @@
       (should (equal (project-known-project-roots) (list checkout)))
       (should-not (lookup-key project-prefix-map "w")))))
 
+(ert-deftest my/project-worktree-limits-long-timeout-to-rpc-git-operations ()
+  (require 'tramp-rpc)
+  (let ((tramp-rpc-call-timeout 30)
+        (my/project-worktree-rpc-timeout 180)
+        (default-directory "/rpc:example.invalid:/checkout/")
+        calls)
+    ;; Record the timeout and arguments Git receives without opening a connection.
+    (cl-letf (((symbol-function 'my/project-worktree--git-result)
+               (lambda (&rest args)
+                 (push (cons tramp-rpc-call-timeout args) calls)
+                 (cons 0 (pcase (car args)
+                           ("remote" "origin")
+                           ("rev-parse" "commit")
+                           (_ ""))))))
+      ;; Fetch the selected base, check it out, and compare with ordinary SSH.
+      (should (equal (my/project-worktree--resolve-base "origin/main") "commit"))
+      (my/project-worktree--git-long "Creating worktree" "worktree" "add")
+      (let ((default-directory "/sshx:example.invalid:/checkout/"))
+        (my/project-worktree--git-long "Creating worktree" "worktree" "add"))
+      ;; Only the RPC fetch and checkout get extra time. Fetch still targets
+      ;; the selected branch and leaves automatic maintenance to the host.
+      (should (equal (reverse calls)
+                     '((30 "remote")
+                       (30 "check-ref-format" "refs/heads/main")
+                       (180 "fetch" "--no-auto-maintenance" "--no-tags" "--" "origin"
+                            "+refs/heads/main:refs/remotes/origin/main")
+                       (30 "check-ref-format" "refs/remotes/origin/main")
+                       (30 "rev-parse" "--verify" "--end-of-options" "refs/remotes/origin/main^{commit}")
+                       (180 "worktree" "add")
+                       (30 "worktree" "add")))))))
+
 (ert-deftest my/project-worktree-switch-retries-a-cached-remote-miss ()
   (require 'tramp-rpc)
   (let* ((checkout "/rpc:example.invalid:/work/checkout/")
