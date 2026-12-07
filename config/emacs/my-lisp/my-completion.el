@@ -9,6 +9,7 @@
 
 ;; Implementation for the configuration in my-emacs.org.
 ;; Public functions/commands:
+;;   - my/beframe-buffer-list
 ;;   - my/project-git-branch
 ;;   - my/marginalia-annotate-project-file
 ;;   - my/corfu-enable-auto
@@ -21,6 +22,14 @@
 
 (eval-when-compile
   (require 'marginalia))
+
+(declare-function beframe-buffer-list "beframe")
+(declare-function beframe-buffer-sort-visibility "beframe")
+
+;;;###autoload
+(defun my/beframe-buffer-list (&optional frame)
+  "Return Beframe's buffers for FRAME, sorted by visibility for Consult."
+  (beframe-buffer-list frame :sort #'beframe-buffer-sort-visibility))
 
 ;;;###autoload
 (defun my/project-git-branch (directory)

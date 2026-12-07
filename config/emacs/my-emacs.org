@@ -573,6 +573,22 @@ Use Consult previews for buffers, search, diagnostics and xref locations. Keep t
    :initial (thing-at-point 'symbol)))
 #+end_src
 
+*** Frame-local buffers (Beframe)
+
+Upstream: [[https://github.com/protesilaos/beframe][package homepage]].
+
+Keep =C-x b= scoped to the current frame. At the empty prompt, type =o SPC= for Consult's Other Buffer source to see buffers from outside the frame. Selecting one opens it in the current frame.
+
+#+begin_src emacs-lisp
+(use-package beframe
+  :ensure nil
+  :demand t
+  :custom
+  (consult-buffer-list-function #'my/beframe-buffer-list)
+  :config
+  (beframe-mode 1))
+#+end_src
+
 *** Contextual actions (Embark)
 
 Use =C-.= to act on the target at point or the current minibuffer candidate. Embark offers context-specific actions without first copying the target into a separate command.
@@ -1045,16 +1061,22 @@ The registration above connects =excali:= links, previews and publication export
 
 *** Project commands
 
-Use =C-x p p=, choose a project, and press =w= to create a Git worktree and open it in Dired. This action is only in the project switch menu. It defaults to the branch named by =origin/HEAD= when known locally; choosing a remote branch fetches it first, and choosing a local branch does not. Run =agent-shell= separately if wanted.
+Use =C-x p p= to pick a project and action. Reuse a frame by checkout root, so each linked worktree has its own frame. [[file:my-lisp/my-project-frames.el][The project frame helper]] handles reuse instead of =beframe-functions-in-frames=, which requests a fresh frame each time.
+
+In the project switch menu, press =w= then =a= to create a Git worktree and start a new agent shell there, or =w= then =d= to create one and open its root in Dired. Remember the new checkout in the project list and open its frame only after Git succeeds. The base defaults to =origin/HEAD= when known locally; choosing a remote branch fetches it first, and choosing a local branch does not.
 
 Fill the project list manually with =M-x project-remember-projects-under= on =~/work/= or a TRAMP directory. With no prefix argument, it scans only immediate children. Keep Emacs's default recency order.
 
 #+begin_src emacs-lisp
-(autoload 'my/project-worktree-create "my-project-worktree" nil t)
+(autoload 'ghostel-project "ghostel-project" nil t)
+(autoload 'my/project-switch-in-frame "my-project-frames" nil t)
+(autoload 'my/project-worktree-create "my-project-frames" nil t)
 
 (use-package project
   :ensure nil
-  :defer t
+  :bind (:map project-prefix-map
+              ("p" . my/project-switch-in-frame)
+              ("t" . ghostel-project))
   :config
   (add-to-list 'project-switch-commands '(my/project-worktree-create "Create worktree" ?w) t))
 #+end_src
@@ -1403,7 +1425,7 @@ Preserve buffers after exit and enable clipboard support. Enable shell integrati
 #+begin_src emacs-lisp
 (use-package ghostel
   :ensure nil
-  :commands (ghostel ghostel-mode ghostel-project ghostel-other)
+  :commands (ghostel ghostel-mode ghostel-other)
   :custom
   (ghostel-shell (let ((fish (expand-file-name ".nix-profile/bin/fish"
                                                (or (getenv "HOME") "~"))))
@@ -1421,7 +1443,7 @@ Preserve buffers after exit and enable clipboard support. Enable shell integrati
 
 *** Terminal selection with Consult
 
-Use =g= to narrow =C-x b= to Ghostel buffers, and the Ghostel action in the project switch menu to preview or create a terminal in the chosen project. In a Ghostel terminal, =C-c h= searches the shell history and inserts the selected command without running it.
+Use =C-x p t= to reuse or start a Ghostel terminal at the current project root; =C-u= forces a fresh terminal. The =t= action in the project switch menu offers a picker with previews instead. Use =g= to narrow =C-x b= to Ghostel buffers. In a Ghostel terminal, =C-c h= searches the shell history and inserts the selected command without running it.
 
 #+begin_src emacs-lisp
 (use-package consult-ghostel
@@ -1431,7 +1453,7 @@ Use =g= to narrow =C-x b= to Ghostel buffers, and the Ghostel action in the proj
               ("C-c h" . consult-ghostel-history))
   :config
   (with-eval-after-load 'project
-    (add-to-list 'project-switch-commands '(consult-ghostel-project "Ghostel") t)))
+    (add-to-list 'project-switch-commands '(consult-ghostel-project "Pick Ghostel" ?t) t)))
 #+end_src
 
 *** Asynchronous shell commands

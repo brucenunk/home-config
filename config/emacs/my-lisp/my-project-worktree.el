@@ -2,12 +2,11 @@
 
 ;;; Commentary:
 
-;; Public commands:
-;;   - my/project-worktree-create — branch from a chosen ref and open Dired.
+;; Public functions:
+;;   - my/project-worktree-add — create a worktree from a chosen ref.
 
 ;;; Code:
 
-(require 'dired)
 (require 'project)
 (require 'seq)
 (require 'subr-x)
@@ -95,9 +94,8 @@ Use refs/heads/ to disambiguate local branches named after a remote."
     (cons branch directory)))
 
 ;;;###autoload
-(defun my/project-worktree-create ()
-  "Create a worktree for the selected Git project and open it in Dired."
-  (interactive)
+(defun my/project-worktree-add ()
+  "Create a worktree for the selected Git project and return its directory."
   (let* ((default-directory (project-root (project-current t)))
          (_ (unless (equal (my/project-worktree--git "rev-parse" "--is-inside-work-tree") "true")
               (user-error "Not a Git checkout: %s" default-directory)))
@@ -109,7 +107,7 @@ Use refs/heads/ to disambiguate local branches named after a remote."
       (pcase-let ((`(,branch . ,directory) (my/project-worktree--destination)))
         (my/project-worktree--git "worktree" "add" "--no-track" "-b" branch "--"
                                   (file-local-name directory) commit)
-        (dired directory)))))
+        (file-name-as-directory directory)))))
 
 (provide 'my-project-worktree)
 ;;; my-project-worktree.el ends here

@@ -37,6 +37,7 @@ let
           avy
           bazel
           (import ../../pkgs/bazel-ts-mode.nix { inherit epkgs pkgs; })
+          beframe
           cape
           consult
           consult-denote
