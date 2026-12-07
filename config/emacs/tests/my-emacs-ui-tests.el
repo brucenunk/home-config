@@ -796,6 +796,36 @@
     (should-not (memq 'mode-line-misc-info (default-value 'mode-line-format)))
     (should (equal mode-line-right-align-edge 'right-margin))))
 
+(ert-deftest my/ui-modeline-repository-keeps-native-vc-and-skips-remote-lookups ()
+  (require 'vc-git)
+  (with-temp-buffer
+    (let ((default-directory "/work/repo/subdir/")
+          (branch (propertize " Git:topic" 'face 'vc-edited-state))
+          (vc-mode nil)
+          (lookups 0))
+      (cl-letf (((symbol-function 'vc-git-root)
+                 (lambda (_directory) (cl-incf lookups) "/work/repo/"))
+                ((symbol-function 'my/modeline--repository-name)
+                 (lambda (_root) "repo"))
+                ((symbol-function 'mode-line-window-selected-p) (lambda () t))
+                ((symbol-function 'window-total-width) (lambda (&rest _) 120))
+                ((symbol-function 'format-mode-line)
+                 (lambda (format &rest _) (if (eq format 'vc-mode) branch ""))))
+        ;; The selected non-file buffer learns its repo once, outside formatting.
+        (my/modeline-repository-refresh)
+        (my/modeline-repository-refresh)
+        (should (equal (cadr (nth 3 (my/modeline-context))) "repo"))
+        ;; A file buffer also retains the native VC label and face.
+        (setq vc-mode t)
+        (let ((label (cadr (nth 3 (my/modeline-context)))))
+          (should (equal label "repo · Git:topic"))
+          (should (eq (get-text-property 7 'face label) 'vc-edited-state)))
+        ;; Changing to a remote directory drops the old label without probing it.
+        (setq default-directory "/ssh:fixture.invalid:/repo/" vc-mode nil)
+        (my/modeline-repository-refresh)
+        (should-not (nth 3 (my/modeline-context)))
+        (should (= lookups 1))))))
+
 (ert-deftest my/ui-modeline-rendered-constructs-preserve-literals-and-clock ()
   ;; Batch frames do not render mode lines.  Run this test in an isolated
   ;; terminal Emacs as well as the ordinary batch suite.

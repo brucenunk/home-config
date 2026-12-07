@@ -1,4 +1,4 @@
-;;; my-ui.el --- Appearance and mode line helpers -*- lexical-binding: t -*-
+;;; my-ui.el --- Appearance and layout helpers -*- lexical-binding: t -*-
 
 ;; Author: James Lee
 ;; URL: https://github.com/brucenunk/home-config
@@ -17,12 +17,6 @@
 ;;   - my/fontaine-preview-presets
 ;;   - my/writeroom-exit-on-kill
 ;;   - my/centred-buffer-wrap
-;;   - my/modeline-status
-;;   - my/modeline-buffer-name
-;;   - my/modeline-details-p
-;;   - my/modeline-context
-;;   - my/modeline-diagnostics
-;;   - my/modeline-info
 
 ;;; Code:
 
@@ -37,10 +31,6 @@
 (defvar fontaine-preset-history)
 
 (defvar mixed-pitch-mode)
-
-(defvar vc-mode)
-
-(defvar display-time-string)
 
 (defvar-local my/viewport-prompt-face-cookie nil
   "Remapping cookie for the echoed viewport prompt.")
@@ -300,111 +290,6 @@ and buttons.  Run this command again to recreate it."
   "Leave Writeroom normally so killing its buffer restores the layout."
   (when (bound-and-true-p writeroom-mode)
     (writeroom-mode -1)))
-
-;;;###autoload
-(defun my/modeline-status ()
-  "Return a quiet read-only marker and exceptional editing states."
-  (concat
-   (when buffer-read-only
-     (propertize " RO " 'face 'shadow 'help-echo "Read-only buffer"))
-   (when (file-remote-p default-directory) " Remote ")
-   (when (buffer-narrowed-p) " Narrow ")
-   (when defining-kbd-macro " Recording ")))
-
-;;;###autoload
-(defun my/modeline-buffer-name ()
-  "Identify the buffer, leaving room for state markers and the clock.
-Use the window being redisplayed, not the globally selected window."
-  (let* ((width (window-total-width))
-         (details (format-mode-line (list (my/modeline-context)
-                                         (my/modeline-info))))
-         (budget (max 4 (min (/ width 2)
-                            (- width (string-width (my/modeline-status))
-                               (string-width details) 4))))
-         (face (if (mode-line-window-selected-p) 'mode-line-buffer-id 'shadow)))
-    ;; Eval results are mode-line constructs too: quote literal percent signs.
-    (propertize (string-replace "%" "%%"
-                                (truncate-string-to-width
-                                 (buffer-name) budget nil nil "…"))
-                'face (if (and buffer-file-name (buffer-modified-p))
-                          (list 'italic face)
-                        face)
-                'help-echo (or buffer-file-name (buffer-name))
-                'mouse-face 'mode-line-highlight
-                'local-map mode-line-buffer-identification-keymap)))
-
-;;;###autoload
-(defun my/modeline-details-p (minimum-width)
-  "Whether secondary details fit in the active window at MINIMUM-WIDTH."
-  (and (mode-line-window-selected-p)
-       (>= (- (window-total-width) (string-width (my/modeline-status)))
-           minimum-width)))
-
-;;;###autoload
-(defun my/modeline-context ()
-  "Return separated mode, process, and VC details for this window.
-Reserve space for the clock and buffer identity before shortening VC text."
-  (let* ((mode (when (my/modeline-details-p 70)
-                 (truncate-string-to-width
-                  (if (eq major-mode 'emacs-lisp-mode)
-                      "Emacs Lisp"
-                    (format-mode-line 'mode-name))
-                  (/ (window-total-width) 3) nil nil "…")))
-         (branch (when (and vc-mode (my/modeline-details-p 70))
-                   (string-trim (format-mode-line 'vc-mode))))
-         (branch-width
-          (- (window-total-width)
-             (string-width (my/modeline-status))
-             (min (string-width (buffer-name)) (/ (window-total-width) 3))
-             (string-width (format-mode-line (my/modeline-info)))
-             (string-width (format-mode-line 'mode-line-process))
-             (if mode (+ 5 (string-width mode)) 0)
-             ;; Leading/branch spacing plus room for alignment and padding.
-             10)))
-    (list
-     ""
-     (when mode (list "  ·  " (string-replace "%" "%%" mode)))
-     ;; Process status remains visible even when secondary details are hidden.
-     'mode-line-process
-     (when (and branch (not (string-empty-p branch)) (> branch-width 8))
-       (list "  ·  "
-             (string-replace "%" "%%"
-                             (truncate-string-to-width branch branch-width
-                                                       nil nil "…")))))))
-
-;;;###autoload
-(defun my/modeline-diagnostics ()
-  "Label non-zero native Flymake counters, retaining their faces and actions."
-  (when (bound-and-true-p flymake-mode)
-    (let ((exception (string-trim (format-mode-line 'flymake-mode-line-exception)))
-          fields)
-      (unless (string-empty-p exception) (push exception fields))
-      (dolist (entry '((flymake-mode-line-error-counter . "error")
-                       (flymake-mode-line-warning-counter . "warning")
-                       (flymake-mode-line-note-counter . "info")))
-        (let* ((counter (string-trim (format-mode-line (car entry))))
-               (count (string-to-number counter)))
-          (when (> count 0)
-            (push (apply #'propertize
-                         (format "%s %s%s" counter (cdr entry)
-                                 (if (or (= count 1) (string= (cdr entry) "info"))
-                                     "" "s"))
-                         (text-properties-at 0 counter))
-                  fields))))
-      (string-join (nreverse fields) ", "))))
-
-;;;###autoload
-(defun my/modeline-info ()
-  "Return separated native diagnostics and clock, only in the active window."
-  (when (mode-line-window-selected-p)
-    (let ((diagnostics
-           (when (my/modeline-details-p 80)
-             (my/modeline-diagnostics))))
-      (list
-       ""
-       (when (and diagnostics (not (string-empty-p (string-trim diagnostics))))
-         (list (string-replace "%" "%%" diagnostics) "  ·  "))
-       display-time-string " "))))
 
 (provide 'my-ui)
 ;;; my-ui.el ends here

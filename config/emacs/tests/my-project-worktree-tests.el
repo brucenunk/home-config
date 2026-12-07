@@ -60,13 +60,24 @@
                      (expand-file-name "checkout/" my/project-worktree-root)))
       ;; The new directory and branch share the generated name.
       (let ((name (file-name-nondirectory (directory-file-name default-directory))))
-        (should (string-prefix-p "jamesl-" name))
+        (should (string-match-p "\\`jamesl-[0-9a-z]\\{6,7\\}\\'" name))
         (should (equal (my/project-worktree-test--git default-directory "branch" "--show-current")
                        name)))
       (should (equal (my/project-worktree-test--git default-directory "rev-parse" "HEAD")
                      (my/project-worktree-test--git origin "rev-parse" "HEAD")))
       (should (equal old (my/project-worktree-test--git checkout "rev-parse" "HEAD")))
       (should-not (eq (lookup-key project-prefix-map "w") #'my/project-worktree-create)))))
+
+(ert-deftest my/project-worktree-short-name-skips-existing-branch-and-path ()
+  (my/project-worktree-test--with-repo
+    ;; At 36 seconds the timestamp is "10"; occupy its branch and the next path.
+    (let ((default-directory checkout)
+          (parent (expand-file-name "checkout/" my/project-worktree-root)))
+      (my/project-worktree-test--git checkout "branch" "jamesl-10")
+      (make-directory (expand-file-name "jamesl-10-1" parent) t)
+      (cl-letf (((symbol-function 'current-time) (lambda () 36)))
+        (should (equal (my/project-worktree--destination)
+                       (cons "jamesl-10-2" (expand-file-name "jamesl-10-2" parent))))))))
 
 (ert-deftest my/project-worktree-local-ref-does-not-fetch ()
   (my/project-worktree-test--with-repo

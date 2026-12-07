@@ -363,7 +363,7 @@ Retain Doric’s native selection colour rather than substituting a separate pal
 
 *** Mode line
 
-Show buffer status and context alongside native version-control, diagnostic, process and clock information. Keep redisplay free of subprocess queries.
+Show buffer status and context alongside native version-control, diagnostic, process and clock information. Show the local Git repository even in non-file buffers with a project directory. Keep redisplay free of subprocess queries.
 
 #+begin_src emacs-lisp
 ;; Inspired by Prot's custom mode line.  Keep the native VC, Flymake, and
@@ -371,7 +371,9 @@ Show buffer status and context alongside native version-control, diagnostic, pro
 ;; Spacious padding supplies the subtle frame lines; faces inherit Doric's
 ;; semantic colours so theme changes need no palette-copying hooks.
 
+(require 'my-modeline)
 (setq mode-line-right-align-edge 'right-margin)
+(add-hook 'post-command-hook #'my/modeline-repository-refresh)
 (setq-default
  mode-line-format
  '("%e" " "

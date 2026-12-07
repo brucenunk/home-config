@@ -13,7 +13,8 @@ Configuration is authored in `../my-emacs.org` and tangled by Nix into ordinary 
 | `agent-shell-compose.el`, `agent-shell-compose-block-edit.el` | Reusable composer markup and separate source editing; retain their genuine cross-package deferred gates. |
 | `my-completion.el` | Project annotations and Cape completion helpers. |
 | `my-editing.el` | Stale-file policy, prose wrapping, Org and Markdown presentation functions. |
-| `my-ui.el` | Theme/font helpers, writing-view effects and mode-line formatting. |
+| `my-ui.el` | Theme/font helpers and writing-view effects. |
+| `my-modeline.el` | Mode-line formatting and cached local repository context. |
 | `my-denote.el` | Note startup, first-save integration and deferred follow-up auto-refresh advice. |
 | `my-languages.el`, `my-shells.el`, `my-remote.el` | Eglot, deferred shell PATH and remote inventory/connection helpers. |
 | `my-excali.el`, `my-org-excali.el` | Drawing implementation and deferred Org/exporter integration. |

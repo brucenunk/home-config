@@ -16,57 +16,15 @@
   "Model name in the agent header."
   :group 'agent-shell)
 
-(defvar-local my/agent-shell-header--identity-cache nil)
 (defvar-local my/agent-shell-header--render-cache nil)
 
-(defun my/agent-shell-header--git (&rest args)
-  "Return successful Git ARGS output, or nil."
-  (with-temp-buffer
-    (when (eq 0 (apply #'process-file "git" nil (list t nil) nil args))
-      (string-trim (buffer-string)))))
-
-(defun my/agent-shell-header--identity (model)
-  "Add repository identity to MODEL outside redisplay.
-Cache briefly because viewport updates can rebuild models frequently."
-  (let ((directory (agent-shell-cwd)))
-    (unless (and (equal directory (nth 0 my/agent-shell-header--identity-cache))
-                 (< (- (float-time) (or (nth 1 my/agent-shell-header--identity-cache) 0)) 5))
-      (let* ((default-directory directory)
-             (repository
-              (condition-case nil
-                  ;; Presentation must never establish a TRAMP connection.
-                  (when-let* (((not (file-remote-p directory)))
-                              (common (my/agent-shell-header--git
-                                      "rev-parse" "--git-common-dir")))
-                    (let* ((common (directory-file-name (expand-file-name common)))
-                           (name (file-name-nondirectory common))
-                           ;; The checkout can be called main/ rather than
-                           ;; the repository name.  Reading origin is local
-                           ;; Git config access, not a network operation.
-                           (origin (my/agent-shell-header--git "remote" "get-url" "origin"))
-                           (origin-name (and origin (car (last (split-string
-                                                               (directory-file-name origin)
-                                                               "[:/]" t)))))
-                           (repo (or origin-name
-                                     (if (member name '(".git" ".bare" "master.git"))
-                                         (file-name-nondirectory
-                                          (directory-file-name (file-name-directory common)))
-                                       name))))
-                      (string-remove-suffix ".git" repo)))
-                (error nil))))
-        (setq my/agent-shell-header--identity-cache
-              (list directory (float-time) repository))))
-    (append `((:my-repository . ,(or (nth 2 my/agent-shell-header--identity-cache)
-                                   (map-elt model :project-name)))
-              (:my-menu . ,(when (derived-mode-p 'agent-shell-mode)
-                             (agent-shell--mode-line-combined-menu))))
-            model)))
-
 (defun my/agent-shell-header--make-model (original state &rest args)
-  "Add session title and repository to ORIGINAL's model for STATE and ARGS."
-  (let* ((model (my/agent-shell-header--identity (apply original state args)))
+  "Add the session title and menu to ORIGINAL's model for STATE and ARGS."
+  (let* ((model (apply original state args))
          (title (map-nested-elt state '(:session :title)))
          (title (and title (string-trim (replace-regexp-in-string "[[:space:]\r\n]+" " " title)))))
+    (when (derived-mode-p 'agent-shell-mode)
+      (push (cons :my-menu (agent-shell--mode-line-combined-menu)) model))
     (unless (or (null title) (string-empty-p title))
       (push (cons :my-session-title title) model))
     model))
@@ -80,7 +38,7 @@ Cache briefly because viewport updates can rebuild models frequently."
     (_ face)))
 
 (defun my/agent-shell-header--fields (model &optional static-busy)
-  "Return styled identity, repository, context, activity and title for MODEL.
+  "Return styled identity, context, activity and title for MODEL.
 With STATIC-BUSY, omit the animation frame from the busy label."
   (let* ((thought (map-elt model :thought-level-name))
          (thought (and thought (replace-regexp-in-string
@@ -102,9 +60,6 @@ With STATIC-BUSY, omit the animation frame from the busy label."
                      (when thought (cons thought 'shadow))
                      (when (and mode (not (equal (downcase mode) (downcase (or thought "")))))
                        (cons mode 'shadow))))
-     (when-let* ((repo (or (map-elt model :my-repository) (map-elt model :project-name)))
-                 ((not (string-empty-p repo))))
-       (list (cons repo 'shadow)))
      (when context
        ;; The detailed indicator is escaped for mode-line interpretation.
        (cons (replace-regexp-in-string "%%" "%" context)
@@ -168,17 +123,17 @@ right-aligned on their respective rows, wrapping when needed."
                    (emit " · " 'shadow)))
                (emit (car entry) (cdr entry))
                (setq first nil)))))
-      (fields-row (append (nth 0 fields) (nth 1 fields)))
-      (right-field (nth 2 fields))
+      (fields-row (nth 0 fields))
+      (right-field (nth 1 fields))
       (setq x 0 row (1+ row))
-      (let* ((activity (nth 3 fields))
+      (let* ((activity (nth 2 fields))
              (reserved (if activity (+ (funcall measure "  ")
                                        (run-width (car activity) (cdr activity))) 0))
              (title (my/agent-shell-header--fit-title
-                     (nth 4 fields) (- width reserved) measure)))
+                     (nth 3 fields) (- width reserved) measure)))
         (when title
           (emit title 'default)))
-      (right-field (nth 3 fields)))
+      (right-field (nth 2 fields)))
     (nreverse runs)))
 
 (cl-defun my/agent-shell-header--svg (model width &optional bottom-padding
@@ -220,10 +175,10 @@ SEPARATOR-COLOR, draw a solid rule spanning the canvas."
 
 (defun my/agent-shell-header--text (fields width)
   "Render FIELDS within a single text header line of WIDTH columns."
-  (let* ((left (append (nth 0 fields) (delq nil (list (nth 2 fields))) (nth 1 fields)))
-         (activity (nth 3 fields))
+  (let* ((left (append (nth 0 fields) (delq nil (list (nth 1 fields)))))
+         (activity (nth 2 fields))
          (reserved (string-width (mapconcat #'car (append left (and activity (list activity))) " · ")))
-         (title (my/agent-shell-header--fit-title (nth 4 fields) (- width reserved 3) #'string-width)))
+         (title (my/agent-shell-header--fit-title (nth 3 fields) (- width reserved 3) #'string-width)))
     (replace-regexp-in-string
      "%" "%%"
      (mapconcat (lambda (entry) (propertize (car entry) 'face (cdr entry)))

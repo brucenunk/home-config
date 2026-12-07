@@ -59,6 +59,15 @@ Use refs/heads/ to disambiguate local branches named after a remote."
     (my/project-worktree--git "check-ref-format" base)
     (my/project-worktree--git "rev-parse" "--verify" "--end-of-options" (concat base "^{commit}"))))
 
+(defun my/project-worktree--base36 (number)
+  "Encode nonnegative integer NUMBER in base 36."
+  (let ((digits "0123456789abcdefghijklmnopqrstuvwxyz")
+        result)
+    (while (> number 0)
+      (push (aref digits (% number 36)) result)
+      (setq number (/ number 36)))
+    (if result (apply #'string result) "0")))
+
 (defun my/project-worktree--destination ()
   "Return a fresh (BRANCH . DIRECTORY) for the current repository."
   (let* ((common (directory-file-name
@@ -69,7 +78,8 @@ Use refs/heads/ to disambiguate local branches named after a remote."
                  (string-remove-suffix ".git" name)))
          (root (expand-file-name (concat (file-remote-p default-directory) my/project-worktree-root) "/"))
          (parent (file-name-concat root repo))
-         (stem (format-time-string "jamesl-%Y%m%d-%H%M%S" nil t))
+         (stem (concat "jamesl-" (my/project-worktree--base36
+                                  (time-convert (current-time) 'integer))))
          (number 0)
          branch directory available)
     (while (not available)
