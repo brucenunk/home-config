@@ -3,6 +3,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'agent-shell)
+(require 'beframe)
 (require 'my-emacs-git)
 (require 'my-project-frames)
 (require 'my-project-worktree)
@@ -63,7 +64,9 @@
                      (should (equal default "origin/stable"))
                      default))
                   ((symbol-function 'my/project-frames--select)
-                   (lambda (directory) (push directory frames))))
+                   (lambda (directory reuse-startup)
+                     (should reuse-startup)
+                     (push directory frames))))
           (my/project-switch-in-frame checkout))
         (should (equal frames (list default-directory))))
       (should (derived-mode-p 'dired-mode))
@@ -82,6 +85,56 @@
       (should (equal (project-known-project-roots) (list checkout)))
       (should-not (lookup-key project-prefix-map "w")))))
 
+(ert-deftest my/project-worktree-reuses-the-untouched-startup-frame ()
+  (my/project-worktree-test--with-repo
+    ;; Start in the ordinary scratch buffer of an unassigned frame.
+    (let* ((frame (selected-frame))
+           (parameters (mapcar (lambda (key) (cons key (frame-parameter frame key)))
+                               '(name my-project-root my-project-startup-frame beframe-scratch)))
+           (initial-scratch-message nil)
+           (beframe-mode t)
+           (scratch (get-buffer-create "*scratch*"))
+           (scratch-directory (buffer-local-value 'default-directory scratch)))
+      (unwind-protect
+          (progn
+            (delete-other-windows)
+            (switch-to-buffer scratch)
+            (set-frame-parameter frame 'my-project-startup-frame t)
+            ;; Take the worktree action from the project menu, then open Dired.
+            (cl-letf (((symbol-function 'read-key-sequence)
+                       (lambda (&rest _)
+                         (if (eq overriding-terminal-local-map my/project-frames--worktree-map)
+                             "d"
+                           "w")))
+                      ((symbol-function 'read-string) (lambda (&rest _) "stable"))
+                      ((symbol-function 'make-frame)
+                       (lambda (&rest _) (ert-fail "Created a second frame"))))
+              (my/project-switch-in-frame checkout))
+            (should (eq (selected-frame) frame))
+            (should (derived-mode-p 'dired-mode))
+            (should (file-in-directory-p default-directory my/project-worktree-root))
+            (should (equal (frame-parameter frame 'my-project-root) default-directory))
+            (should (equal (buffer-local-value 'default-directory
+                                              (frame-parameter frame 'beframe-scratch))
+                           default-directory))
+            (should (equal (buffer-local-value 'default-directory scratch) scratch-directory)))
+        (let ((project-scratch (frame-parameter frame 'beframe-scratch)))
+          (modify-frame-parameters frame parameters)
+          (when (and project-scratch (not (eq project-scratch (alist-get 'beframe-scratch parameters))))
+            (kill-buffer project-scratch)))))))
+
+(ert-deftest my/project-worktree-does-not-take-over-a-startup-frame-showing-another-buffer ()
+  ;; A startup marker alone is not enough when a file or other buffer is open.
+  (let* ((frame (selected-frame))
+         (marker (frame-parameter frame 'my-project-startup-frame)))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (set-frame-parameter frame 'my-project-startup-frame t)
+            (should-not (my/project-frames--startup-frame-p frame))))
+      (set-frame-parameter frame 'my-project-startup-frame marker))))
+
 (ert-deftest my/project-worktree-agent-shell-starts-a-fresh-session-in-the-new-root ()
   (my/project-worktree-test--with-repo
     ;; Launch from the source project with the ordinary session picker enabled.
@@ -91,7 +144,9 @@
       (cl-letf (((symbol-function 'read-key-sequence) (lambda (&rest _) "a"))
                 ((symbol-function 'read-string) (lambda (&rest _) "stable"))
                 ((symbol-function 'my/project-frames--select)
-                 (lambda (directory) (push directory frames)))
+                 (lambda (directory reuse-startup)
+                   (should reuse-startup)
+                   (push directory frames)))
                 ((symbol-function 'agent-shell-new-shell)
                  (lambda ()
                    (should-not project-current-directory-override)

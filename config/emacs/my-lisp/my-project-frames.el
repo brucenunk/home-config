@@ -15,22 +15,46 @@
 (autoload 'my/project-worktree-add "my-project-worktree")
 
 (defvar beframe-rename-function)
+(declare-function beframe-create-scratch-buffer "beframe" (frame))
 
-(defun my/project-frames--select (directory)
-  "Select or create the frame for the project rooted at DIRECTORY."
+(defun my/project-frames--startup-frame-p (frame)
+  "Whether FRAME is an unassigned startup frame showing pristine scratch."
+  (and (frame-parameter frame 'my-project-startup-frame)
+       (not (frame-parameter frame 'my-project-root))
+       (one-window-p t frame)
+       (with-current-buffer (window-buffer (frame-selected-window frame))
+         (and (eq (current-buffer) (get-buffer "*scratch*"))
+              (not (buffer-modified-p))
+              (not (buffer-narrowed-p))
+              (equal (buffer-string)
+                     (substitute-command-keys (or initial-scratch-message "")))))))
+
+(defun my/project-frames--select (directory &optional reuse-startup)
+  "Select or create the frame for the project rooted at DIRECTORY.
+With REUSE-STARTUP, prefer an eligible startup frame to making a new one."
   (let* ((root (file-name-as-directory (expand-file-name directory)))
          (frame (seq-find (lambda (frame)
                            (equal root (frame-parameter frame 'my-project-root)))
                          (frame-list))))
     (unless frame
-      (let ((beframe-rename-function nil))
-        (setq frame (make-frame `((my-project-root . ,root)
-                                  (name . ,(abbreviate-file-name root))))))
-      (when-let* ((scratch (frame-parameter frame 'beframe-scratch)))
-        (with-current-buffer scratch
-          (setq default-directory root))
-        (set-window-buffer (frame-selected-window frame) scratch)
-        (set-frame-parameter frame 'buffer-list (list scratch))))
+      (let ((adopt (and reuse-startup
+                        (my/project-frames--startup-frame-p (selected-frame))))
+            (parameters `((my-project-root . ,root)
+                          (name . ,(abbreviate-file-name root)))))
+        (if adopt
+            (progn
+              (setq frame (selected-frame))
+              (modify-frame-parameters frame parameters)
+              (when (bound-and-true-p beframe-mode)
+                (beframe-create-scratch-buffer frame)))
+          (let ((beframe-rename-function nil))
+            (setq frame (make-frame parameters))))
+        (when-let* ((scratch (frame-parameter frame 'beframe-scratch)))
+          (with-current-buffer scratch
+            (setq default-directory root))
+          (set-window-buffer (frame-selected-window frame) scratch)
+          (unless adopt
+            (set-frame-parameter frame 'buffer-list (list scratch))))))
     (select-frame-set-input-focus frame)))
 
 (defvar-keymap my/project-frames--worktree-map
@@ -48,7 +72,7 @@
     (unless (commandp command)
       (user-error "Choose a worktree action: a or d"))
     (let ((directory (my/project-worktree-add)))
-      (my/project-frames--select directory)
+      (my/project-frames--select directory t)
       (let ((default-directory directory)
             (project-current-directory-override nil))
         (call-interactively command)))))
