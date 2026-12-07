@@ -2,6 +2,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'agent-shell)
 (require 'my-emacs-git)
 (require 'my-project-frames)
 (require 'my-project-worktree)
@@ -78,10 +79,11 @@
       (should (member default-directory (project-known-project-roots)))
       (should-not (lookup-key project-prefix-map "w")))))
 
-(ert-deftest my/project-worktree-agent-shell-starts-in-the-new-root ()
+(ert-deftest my/project-worktree-agent-shell-starts-a-fresh-session-in-the-new-root ()
   (my/project-worktree-test--with-repo
-    ;; Start from the source project's switch context, not from the worktree.
-    (let ((project-current-directory-override checkout)
+    ;; Launch from the source project with the ordinary session picker enabled.
+    (let ((agent-shell-session-strategy 'prompt)
+          (project-current-directory-override checkout)
           frames shell-root)
       (cl-letf (((symbol-function 'read-key-sequence) (lambda (&rest _) "a"))
                 ((symbol-function 'read-string) (lambda (&rest _) "stable"))
@@ -89,13 +91,28 @@
                  (lambda (directory) (push directory frames)))
                 ((symbol-function 'agent-shell-new-shell)
                  (lambda ()
-                   (interactive)
                    (should-not project-current-directory-override)
+                   (should (eq agent-shell-session-strategy 'new))
                    (setq shell-root (project-root (project-current))))))
         (my/project-worktree-create))
+      ;; Only the new worktree gets a frame and the session override is scoped.
+      (should (eq agent-shell-session-strategy 'prompt))
       (should (equal frames (list shell-root)))
       (should (file-in-directory-p shell-root my/project-worktree-root))
       (should (member shell-root (project-known-project-roots))))))
+
+(ert-deftest my/agent-shell-new-session-also-works-from-an-existing-shell ()
+  ;; An existing shell retains its own buffer-local session strategy.
+  (let ((agent-shell-session-strategy 'prompt))
+    (with-temp-buffer
+      (setq-local agent-shell-session-strategy 'latest)
+      (cl-letf (((symbol-function 'agent-shell-new-shell)
+                 (lambda ()
+                   (with-temp-buffer
+                     (should (eq agent-shell-session-strategy 'new))))))
+        (my/agent-shell-new-session))
+      (should (eq agent-shell-session-strategy 'latest)))
+    (should (eq agent-shell-session-strategy 'prompt))))
 
 (ert-deftest my/project-worktree-cancel-leaves-no-checkout-or-frame ()
   (my/project-worktree-test--with-repo
@@ -114,6 +131,22 @@
                         (quit :quit))
                       :quit))))
       (should-not (file-exists-p my/project-worktree-root)))))
+
+(ert-deftest my/project-switch-opens-ghostel-directly-in-the-project-frame ()
+  (my/project-worktree-test--with-repo
+    ;; Choose Ghostel from the real switch menu without starting a terminal.
+    (let (frames terminal-root)
+      (cl-letf (((symbol-function 'read-key-sequence) (lambda (&rest _) "t"))
+                ((symbol-function 'my/project-frames--select)
+                 (lambda (directory) (push directory frames)))
+                ((symbol-function 'ghostel-project)
+                 (lambda (&optional arg)
+                   (interactive "P")
+                   (should-not arg)
+                   (setq terminal-root (project-root (project-current))))))
+        (my/project-switch-in-frame checkout))
+      (should (equal frames (list checkout)))
+      (should (equal terminal-root checkout)))))
 
 (ert-deftest my/project-switch-routes-native-actions-to-the-project-root ()
   (my/project-worktree-test--with-repo

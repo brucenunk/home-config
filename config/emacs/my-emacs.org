@@ -1063,7 +1063,7 @@ The registration above connects =excali:= links, previews and publication export
 
 Use =C-x p p= to pick a project and action. Reuse a frame by checkout root, so each linked worktree has its own frame. [[file:my-lisp/my-project-frames.el][The project frame helper]] handles reuse instead of =beframe-functions-in-frames=, which requests a fresh frame each time.
 
-In the project switch menu, press =w= then =a= to create a Git worktree and start a new agent shell there, or =w= then =d= to create one and open its root in Dired. Remember the new checkout in the project list and open its frame only after Git succeeds. The base defaults to =origin/HEAD= when known locally; choosing a remote branch fetches it first, and choosing a local branch does not.
+In the project switch menu, press =w= then =a= to create a Git worktree and start a fresh Pi session there without a session picker, or =w= then =d= to create one and open its root in Dired. Remember the new checkout in the project list and open its frame only after Git succeeds. The base defaults to =origin/HEAD= when known locally; choosing a remote branch fetches it first, and choosing a local branch does not.
 
 Fill the project list manually with =M-x project-remember-projects-under= on =~/work/= or a TRAMP directory. With no prefix argument, it scans only immediate children. Keep Emacs's default recency order.
 
@@ -1078,6 +1078,7 @@ Fill the project list manually with =M-x project-remember-projects-under= on =~/
               ("p" . my/project-switch-in-frame)
               ("t" . ghostel-project))
   :config
+  (add-to-list 'project-switch-commands '(ghostel-project "Ghostel" ?t) t)
   (add-to-list 'project-switch-commands '(my/project-worktree-create "Create worktree" ?w) t))
 #+end_src
 
@@ -1443,17 +1444,14 @@ Preserve buffers after exit and enable clipboard support. Enable shell integrati
 
 *** Terminal selection with Consult
 
-Use =C-x p t= to reuse or start a Ghostel terminal at the current project root; =C-u= forces a fresh terminal. The =t= action in the project switch menu offers a picker with previews instead. Use =g= to narrow =C-x b= to Ghostel buffers. In a Ghostel terminal, =C-c h= searches the shell history and inserts the selected command without running it.
+Use =C-x p t= to reuse or start a Ghostel terminal at the current project root; =C-u= forces a fresh terminal. The =t= action in the project switch menu does the same for the selected checkout in its frame, without a picker. Run =M-x consult-ghostel-project= to pick with previews, or use =g= to narrow =C-x b= to Ghostel buffers. In a Ghostel terminal, =C-c h= searches the shell history and inserts the selected command without running it.
 
 #+begin_src emacs-lisp
 (use-package consult-ghostel
   :ensure nil
   :hook (after-init . consult-ghostel-mode)
   :bind (:map ghostel-semi-char-mode-map
-              ("C-c h" . consult-ghostel-history))
-  :config
-  (with-eval-after-load 'project
-    (add-to-list 'project-switch-commands '(consult-ghostel-project "Pick Ghostel" ?t) t)))
+              ("C-c h" . consult-ghostel-history)))
 #+end_src
 
 *** Asynchronous shell commands
@@ -1564,6 +1562,8 @@ Implementation: [[file:my-lisp/my-agent-shell.el][my-agent-shell.el]].
 *** Pi and the viewport interface
 
 Prefer Pi and editable viewports. Keep artifacts and transcripts outside project worktrees, on the Emacs host even for remote sessions. The helper's artifact root defaults to =~/work/agent-shell/=, with flat transcripts under =transcripts/=. Linux stays clipboard-first; macOS also gets the direct screenshot binding.
+
+Use =M-x my/agent-shell-new-session= to start a fresh Pi session without choosing a session. The worktree menu uses the same command; regular =M-x agent-shell= keeps its normal session behavior.
 
 Keep tables fixed-pitch and shade alternate rows using the active Doric palette's =bg-shadow-subtle=. Refresh the table face after theme changes; do not inherit search highlighting's italics, underlining, or subdued foreground.
 

@@ -88,6 +88,7 @@
                 (should (equal (alist-get 'nix-ts-mode my/eglot-mode-server-executables)
                                "nixd"))
                 (should (commandp 'my/project-worktree-create))
+                (should (commandp 'my/agent-shell-new-session))
                 (should-not (featurep 'my-project-frames))
                 (should-not (featurep 'my-project-worktree))
                 (should beframe-mode)
@@ -97,6 +98,8 @@
                 (should (eq (key-binding (kbd "C-x p p")) #'my/project-switch-in-frame))
                 (should (eq (key-binding (kbd "C-x p t")) #'ghostel-project))
                 (should (commandp 'ghostel-project))
+                (should (member '(ghostel-project "Ghostel" ?t) project-switch-commands))
+                (should-not (assq 'consult-ghostel-project project-switch-commands))
                 (should (eq denote-file-type 'org)))))))
       (ert-info ((buffer-string)) (should (equal status 0))))))
 

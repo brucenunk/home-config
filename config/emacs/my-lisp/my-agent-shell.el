@@ -10,6 +10,7 @@
 ;; Implementation for the configuration in my-emacs.org.
 ;; Public functions/commands:
 ;;   - my/agent-shell-insert-reference
+;;   - my/agent-shell-new-session
 ;;   - my/agent-shell-register-reference-actions
 ;;   - my/agent-shell-quote-region
 ;;   - my/agent-shell-gc-protect-in-flight-p
@@ -23,6 +24,15 @@
 
 (require 'cl-lib)
 (require 'doric-themes)
+
+;;;###autoload
+(defun my/agent-shell-new-session ()
+  "Start a fresh session for the preferred agent without the session picker."
+  (interactive)
+  (require 'agent-shell)
+  ;; The launcher reads the strategy in the new buffer, not the old shell.
+  (cl-letf (((default-value 'agent-shell-session-strategy) 'new))
+    (agent-shell-new-shell)))
 
 ;;;###autoload
 (defun my/agent-shell-insert-reference ()

@@ -11,7 +11,7 @@
 (require 'project)
 (require 'seq)
 
-(autoload 'agent-shell-new-shell "agent-shell" nil t)
+(autoload 'my/agent-shell-new-session "my-agent-shell" nil t)
 (autoload 'my/project-worktree-add "my-project-worktree")
 
 (defvar beframe-rename-function)
@@ -35,12 +35,12 @@
 
 (defvar-keymap my/project-frames--worktree-map
   :doc "Actions to take after creating a project worktree."
-  "a" #'agent-shell-new-shell
+  "a" #'my/agent-shell-new-session
   "d" #'project-dired)
 
 ;;;###autoload
 (defun my/project-worktree-create ()
-  "Create a worktree, then start an agent shell or open Dired in its frame."
+  "Create a worktree, then start a fresh agent session or open Dired there."
   (interactive)
   (let* ((keys (let ((overriding-terminal-local-map my/project-frames--worktree-map))
                  (read-key-sequence "Create worktree: [a] Agent shell  [d] Dired")))
