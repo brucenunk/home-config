@@ -1063,9 +1063,11 @@ The registration above connects =excali:= links, previews and publication export
 
 Use =C-x p p= to pick a project and action. Reuse a frame by checkout root, so each linked worktree has its own frame. [[file:my-lisp/my-project-frames.el][The project frame helper]] handles reuse instead of =beframe-functions-in-frames=, which requests a fresh frame each time.
 
-In the project switch menu, press =w= then =a= to create a Git worktree and start a fresh Pi session there without a session picker, or =w= then =d= to create one and open its root in Dired. Remember the new checkout in the project list and open its frame only after Git succeeds. The base defaults to =origin/HEAD= when known locally; choosing a remote branch fetches it first, and choosing a local branch does not.
+In the project switch menu, press =w= then =a= to create a Git worktree and start a fresh Pi session there without a session picker, or =w= then =d= to create one and open its root in Dired. Open its frame only after Git succeeds. The base defaults to =origin/HEAD= when known locally; choosing a remote branch fetches it first, and choosing a local branch does not.
 
 Fill the project list manually with =M-x project-remember-projects-under= on =~/work/= or a TRAMP directory. With no prefix argument, it scans only immediate children. Keep Emacs's default recency order.
+
+Do not remember local checkouts under =~/worktrees/=. Project commands still work from those checkouts, and =... (choose a dir)= can open one from the project picker. To clear existing entries, use =C-u M-x project-forget-projects-under= on =~/worktrees/=.
 
 #+begin_src emacs-lisp
 (autoload 'ghostel-project "ghostel-project" nil t)
@@ -1078,6 +1080,8 @@ Fill the project list manually with =M-x project-remember-projects-under= on =~/
               ("p" . my/project-switch-in-frame)
               ("t" . ghostel-project))
   :config
+  (add-to-list 'project-list-exclude
+               (concat "\\`" (regexp-quote (expand-file-name "~/worktrees/"))))
   (add-to-list 'project-switch-commands '(ghostel-project "Ghostel" ?t) t)
   (add-to-list 'project-switch-commands '(my/project-worktree-create "Create worktree" ?w) t))
 #+end_src

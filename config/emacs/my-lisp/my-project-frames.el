@@ -51,7 +51,6 @@
       (my/project-frames--select directory)
       (let ((default-directory directory)
             (project-current-directory-override nil))
-        (project-remember-project (project-current nil directory))
         (call-interactively command)))))
 
 ;;;###autoload

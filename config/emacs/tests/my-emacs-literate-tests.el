@@ -95,6 +95,13 @@
                 (should (equal (funcall consult-buffer-list-function)
                                (beframe-buffer-list nil :sort #'beframe-buffer-sort-visibility)))
                 (require 'project)
+                ;; Worktree roots are excluded, but ordinary checkouts can be saved.
+                (let ((project--list nil)
+                      (primary (expand-file-name "~/work/home-config/"))
+                      (worktree (expand-file-name "~/worktrees/home-config/temporary/")))
+                  (project-remember-project (cons 'transient primary) t)
+                  (project-remember-project (cons 'transient worktree) t)
+                  (should (equal (project-known-project-roots) (list (abbreviate-file-name primary)))))
                 (should (eq (key-binding (kbd "C-x p p")) #'my/project-switch-in-frame))
                 (should (eq (key-binding (kbd "C-x p t")) #'ghostel-project))
                 (should (commandp 'ghostel-project))

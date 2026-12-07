@@ -23,6 +23,7 @@
           (origin (expand-file-name "origin/" root))
           (my/project-worktree-root (expand-file-name "worktrees/" root))
           (project-list-file (expand-file-name "projects" root))
+          (project-list-exclude (list (concat "\\`" (regexp-quote my/project-worktree-root))))
           (project--list nil)
           (default-directory root)
           (process-environment (copy-sequence process-environment)))
@@ -76,7 +77,9 @@
       (should (equal (my/project-worktree-test--git default-directory "rev-parse" "HEAD")
                      (my/project-worktree-test--git origin "rev-parse" "HEAD")))
       (should (equal old (my/project-worktree-test--git checkout "rev-parse" "HEAD")))
-      (should (member default-directory (project-known-project-roots)))
+      ;; Dired works in the new project without adding it to the picker.
+      (should (equal (project-root (project-current)) default-directory))
+      (should (equal (project-known-project-roots) (list checkout)))
       (should-not (lookup-key project-prefix-map "w")))))
 
 (ert-deftest my/project-worktree-agent-shell-starts-a-fresh-session-in-the-new-root ()
@@ -99,7 +102,7 @@
       (should (eq agent-shell-session-strategy 'prompt))
       (should (equal frames (list shell-root)))
       (should (file-in-directory-p shell-root my/project-worktree-root))
-      (should (member shell-root (project-known-project-roots))))))
+      (should-not (member shell-root (project-known-project-roots))))))
 
 (ert-deftest my/agent-shell-new-session-also-works-from-an-existing-shell ()
   ;; An existing shell retains its own buffer-local session strategy.
