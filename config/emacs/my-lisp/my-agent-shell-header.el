@@ -79,8 +79,9 @@ Cache briefly because viewport updates can rebuild models frequently."
     ('agent-shell-error 'error)
     (_ face)))
 
-(defun my/agent-shell-header--fields (model)
-  "Return the two logical rows of styled text for MODEL."
+(defun my/agent-shell-header--fields (model &optional static-busy)
+  "Return styled identity, repository, context, activity and title for MODEL.
+With STATIC-BUSY, omit the animation frame from the busy label."
   (let* ((thought (map-elt model :thought-level-name))
          (thought (and thought (replace-regexp-in-string
                                 "\\`[Tt]hinking: *" "" thought)))
@@ -109,7 +110,7 @@ Cache briefly because viewport updates can rebuild models frequently."
        (cons (replace-regexp-in-string "%%" "%" context)
              (or (get-text-property 0 'face context) 'shadow)))
      (when activity
-       (cons (concat activity (or busy-frame "")) 'font-lock-keyword-face))
+       (cons (concat activity (unless static-busy busy-frame)) 'font-lock-keyword-face))
      (map-elt model :my-session-title))))
 
 (defun my/agent-shell-header--fit-title (title width measure)
@@ -128,18 +129,20 @@ Cache briefly because viewport updates can rebuild models frequently."
           (concat (string-trim-right prefix) "…")))))))
 
 (defun my/agent-shell-header--layout (fields width measure)
-  "Lay out FIELDS within WIDTH using MEASURE for text widths.
+  "Lay out FIELDS within WIDTH using MEASURE for styled text widths.
 Return (TEXT FACE X ROW) runs.  Split even individual long fields rather
 than clipping repository or model names.  Context and activity are
 right-aligned on their respective rows, wrapping when needed."
   (let ((x 0) (row 0) runs)
     (cl-labels
-        ((emit (text face)
+        ((run-width (text face)
+           (funcall measure (propertize text 'face face)))
+         (emit (text face)
            ;; Keep each row as a shaped text run, not separate codepoints.
            ;; In particular, never strand combining marks on the next row.
            (let ((chunk ""))
              (dolist (glyph (string-glyph-split text))
-               (when (and (> (+ x (funcall measure (concat chunk glyph))) width)
+               (when (and (> (+ x (run-width (concat chunk glyph) face)) width)
                           (or (> x 0) (not (string-empty-p chunk))))
                  (unless (string-empty-p chunk)
                    (push (list chunk face x row) runs))
@@ -147,10 +150,10 @@ right-aligned on their respective rows, wrapping when needed."
                (setq chunk (concat chunk glyph)))
              (unless (string-empty-p chunk)
                (push (list chunk face x row) runs)
-               (setq x (+ x (funcall measure chunk))))))
+               (setq x (+ x (run-width chunk face))))))
          (right-field (entry)
            (when entry
-             (let ((size (funcall measure (car entry))))
+             (let ((size (run-width (car entry) (cdr entry))))
                (when (> (+ x (funcall measure "  ") size) width)
                  (setq x 0 row (1+ row)))
                (setq x (max x (- width size)))
@@ -159,39 +162,46 @@ right-aligned on their respective rows, wrapping when needed."
            (let ((first t))
              (dolist (entry entries)
                (unless first
-                 (if (> (+ x (funcall measure (concat " · " (car entry)))) width)
+                 (if (> (+ x (funcall measure " · ")
+                           (run-width (car entry) (cdr entry))) width)
                      (setq x 0 row (1+ row))
                    (emit " · " 'shadow)))
                (emit (car entry) (cdr entry))
                (setq first nil)))))
-      (fields-row (nth 0 fields))
+      (fields-row (append (nth 0 fields) (nth 1 fields)))
       (right-field (nth 2 fields))
       (setq x 0 row (1+ row))
-      (fields-row (nth 1 fields))
       (let* ((activity (nth 3 fields))
-             (separator (if (> x 0) " · " ""))
-             (reserved (if activity (+ (funcall measure "  ") (funcall measure (car activity))) 0))
+             (reserved (if activity (+ (funcall measure "  ")
+                                       (run-width (car activity) (cdr activity))) 0))
              (title (my/agent-shell-header--fit-title
-                     (nth 4 fields) (- width x reserved (funcall measure separator)) measure)))
+                     (nth 4 fields) (- width reserved) measure)))
         (when title
-          (emit separator 'shadow)
           (emit title 'default)))
       (right-field (nth 3 fields)))
     (nreverse runs)))
 
 (cl-defun my/agent-shell-header--svg (model width &optional bottom-padding
-                                           &key canvas-width separator-color)
-  "Lay out MODEL at pixel WIDTH with BOTTOM-PADDING.
+                                           &key canvas-width separator-color
+                                           (family (face-attribute 'variable-pitch :family nil 'default)))
+  "Lay out MODEL in font FAMILY at pixel WIDTH with BOTTOM-PADDING.
 CANVAS-WIDTH extends the image without moving its contents.  With
 SEPARATOR-COLOR, draw a solid rule spanning the canvas."
-  (let* ((fields (my/agent-shell-header--fields model))
+  (let* ((fields (my/agent-shell-header--fields model t))
          (size (map-elt model :font-size))
          (stride (max (map-elt model :font-height) (ceiling (* size 1.4))))
          (padding 6)
          (width (max 1 (- width (* 2 padding))))
          ;; A small allowance covers differences between Emacs and librsvg
          ;; font metrics, particularly fallback glyphs in model names.
-         (measure (lambda (s) (* 1.08 (string-pixel-width s))))
+         (measure (lambda (s)
+                    (let ((weight (if (eq (get-text-property 0 'face s)
+                                          'my/agent-shell-header-model)
+                                      'medium 'normal)))
+                      (* 1.08 (string-pixel-width
+                               (propertize s 'face `(:family ,family :weight ,weight
+                                                     :slant normal :width normal
+                                                     :inherit variable-pitch)))))))
          (runs (my/agent-shell-header--layout fields width measure))
          (rows (1+ (apply #'max 0 (mapcar (lambda (run) (nth 3 run)) runs))))
          (canvas-width (or canvas-width (+ width (* 2 padding))))
@@ -200,7 +210,7 @@ SEPARATOR-COLOR, draw a solid rule spanning the canvas."
     (dolist (run runs)
       (pcase-let ((`(,text ,face ,x ,row) run))
         (svg-text svg text :x (+ padding x) :y (+ padding size (* row stride))
-                  :font-family (face-attribute 'default :family)
+                  :font-family family :xml:space "preserve"
                   :font-size size
                   :font-weight (if (eq face 'my/agent-shell-header-model) "500" "400")
                   :fill (agent-shell--svg-fill-color face))))
@@ -224,19 +234,23 @@ SEPARATOR-COLOR, draw a solid rule spanning the canvas."
   "Render MODEL for the window being redisplayed, using a bounded cache."
   (let* ((window (selected-window))
          (frame (window-frame window))
+         (graphic (and (eq agent-shell-header-style 'graphical)
+                       (display-graphic-p) (image-type-available-p 'svg)))
+         (family (when graphic (face-attribute 'variable-pitch :family frame 'default)))
          (font (face-attribute 'default :font frame))
          (font-size (and (fontp font) (font-get font :size)))
+         (height (face-attribute 'default :height frame 'default))
+         (prose-height (face-attribute 'variable-pitch :height frame 'default))
          ;; Models can outlive font changes and be shared across frames.
          ;; Measure and draw with the target frame's current metrics.
          (model (append `((:font-height . ,(frame-char-height frame))
                           (:font-size . ,(if (and (numberp font-size) (> font-size 0))
-                                             font-size (frame-char-height frame))))
+                                             (round (* font-size (/ (float prose-height) height)))
+                                           (frame-char-height frame))))
                         model))
          (width (window-body-width window t))
          (columns (window-body-width window))
-         (fields (my/agent-shell-header--fields model))
-         (graphic (and (eq agent-shell-header-style 'graphical)
-                       (display-graphic-p) (image-type-available-p 'svg)))
+         (fields (my/agent-shell-header--fields model graphic))
          (gap (max 8 (round (* 0.4 (frame-char-height frame)))))
          (native-face (if (and (not (mode-line-window-selected-p))
                                (facep 'header-line-inactive))
@@ -264,12 +278,13 @@ SEPARATOR-COLOR, draw a solid rule spanning the canvas."
                     (mapcar (lambda (face) (face-foreground face nil t))
                             '(default shadow my/agent-shell-header-model
                               font-lock-constant-face font-lock-keyword-face warning error))
-                    (face-attribute 'default :family))))
+                    family)))
     (or (cdr (assoc key my/agent-shell-header--render-cache))
         (let* ((text (if graphic
                          (propertize " " 'display
                                      (svg-image (my/agent-shell-header--svg
                                                  model width gap
+                                                 :family family
                                                  :canvas-width canvas-width
                                                  :separator-color separator-color)
                                                 :ascent 'center))

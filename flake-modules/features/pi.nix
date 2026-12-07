@@ -6,6 +6,8 @@
 }:
 
 let
+  piAcpPackage = import ../../pkgs/pi-acp.nix;
+
   modelsOption = lib.mkOption {
     type = lib.types.attrsOf lib.types.anything;
     default = { };
@@ -191,7 +193,7 @@ let
           home.packages = [
             cfg.package
             # ACP clients such as agent-shell need the adapter, not just the CLI.
-            (pkgs.llm-agents.pi-acp.override { pi = cfg.package; })
+            (piAcpPackage { inherit pkgs; pi = cfg.package; })
           ];
 
           home.file =
@@ -296,7 +298,10 @@ in
         echo pi-acp-package-override
       '';
       overriddenPackageHome = mkHome { package = overriddenPi; };
-      overriddenAdapter = (mkPkgs system).llm-agents.pi-acp.override { pi = overriddenPi; };
+      overriddenAdapter = piAcpPackage {
+        pkgs = mkPkgs system;
+        pi = overriddenPi;
+      };
       expectedDefaults = pkgs.writeText "pi-settings-defaults.json" (
         builtins.toJSON {
           defaultTools = [ "+codemode" ];
@@ -329,6 +334,8 @@ in
           assert builtins.elem overriddenAdapter overriddenPackageHome.config.home.packages;
           pkgs.runCommand "pi-acp-package-check" { } ''
             grep -F '${overriddenPi}/bin' ${overriddenAdapter}/bin/pi-acp
+            grep -A5 -F 'function promptToSessionTitle(' ${overriddenAdapter}/lib/node_modules/pi-acp/dist/index.js \
+              | grep -F 'return normalized;'
             touch "$out"
           '';
 
