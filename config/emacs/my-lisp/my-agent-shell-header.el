@@ -16,6 +16,11 @@
   "Model name in the agent header."
   :group 'agent-shell)
 
+(defface my/agent-shell-header-spinner
+  '((t :inherit font-lock-keyword-face))
+  "Fixed-pitch spinner in the graphical agent header."
+  :group 'agent-shell)
+
 (defvar-local my/agent-shell-header--render-cache nil)
 
 (defun my/agent-shell-header--make-model (original state &rest args)
@@ -37,9 +42,8 @@
     ('agent-shell-error 'error)
     (_ face)))
 
-(defun my/agent-shell-header--fields (model &optional static-busy)
-  "Return styled identity, context, activity and title for MODEL.
-With STATIC-BUSY, omit the animation frame from the busy label."
+(defun my/agent-shell-header--fields (model)
+  "Return styled identity, context, activity runs and title for MODEL."
   (let* ((thought (map-elt model :thought-level-name))
          (thought (and thought (replace-regexp-in-string
                                 "\\`[Tt]hinking: *" "" thought)))
@@ -65,7 +69,9 @@ With STATIC-BUSY, omit the animation frame from the busy label."
        (cons (replace-regexp-in-string "%%" "%" context)
              (or (get-text-property 0 'face context) 'shadow)))
      (when activity
-       (cons (concat activity (unless static-busy busy-frame)) 'font-lock-keyword-face))
+       (cons (cons activity 'font-lock-keyword-face)
+             (when busy-frame
+               (list (cons busy-frame 'my/agent-shell-header-spinner)))))
      (map-elt model :my-session-title))))
 
 (defun my/agent-shell-header--fit-title (title width measure)
@@ -86,8 +92,8 @@ With STATIC-BUSY, omit the animation frame from the busy label."
 (defun my/agent-shell-header--layout (fields width measure)
   "Lay out FIELDS within WIDTH using MEASURE for styled text widths.
 Return (TEXT FACE X ROW) runs.  Split even individual long fields rather
-than clipping repository or model names.  Context and activity are
-right-aligned on their respective rows, wrapping when needed."
+than clipping model names.  Context and activity are right-aligned on
+their respective rows, wrapping when needed."
   (let ((x 0) (row 0) runs)
     (cl-labels
         ((run-width (text face)
@@ -106,13 +112,16 @@ right-aligned on their respective rows, wrapping when needed."
              (unless (string-empty-p chunk)
                (push (list chunk face x row) runs)
                (setq x (+ x (run-width chunk face))))))
-         (right-field (entry)
-           (when entry
-             (let ((size (run-width (car entry) (cdr entry))))
+         (fields-width (entries)
+           (apply #'+ (mapcar (lambda (entry) (run-width (car entry) (cdr entry))) entries)))
+         (right-fields (entries)
+           (when entries
+             (let ((size (fields-width entries)))
                (when (> (+ x (funcall measure "  ") size) width)
                  (setq x 0 row (1+ row)))
                (setq x (max x (- width size)))
-               (emit (car entry) (cdr entry)))))
+               (dolist (entry entries)
+                 (emit (car entry) (cdr entry))))))
          (fields-row (entries)
            (let ((first t))
              (dolist (entry entries)
@@ -124,39 +133,51 @@ right-aligned on their respective rows, wrapping when needed."
                (emit (car entry) (cdr entry))
                (setq first nil)))))
       (fields-row (nth 0 fields))
-      (right-field (nth 1 fields))
+      (when-let* ((context (nth 1 fields)))
+        (right-fields (list context)))
       (setq x 0 row (1+ row))
       (let* ((activity (nth 2 fields))
-             (reserved (if activity (+ (funcall measure "  ")
-                                       (run-width (car activity) (cdr activity))) 0))
-             (title (my/agent-shell-header--fit-title
-                     (nth 3 fields) (- width reserved) measure)))
+             (reserved (if activity (+ (funcall measure "  ") (fields-width activity)) 0))
+             (title (my/agent-shell-header--fit-title (nth 3 fields) (- width reserved) measure)))
         (when title
-          (emit title 'default)))
-      (right-field (nth 2 fields)))
+          (emit title 'default))
+        (right-fields activity)))
     (nreverse runs)))
 
 (cl-defun my/agent-shell-header--svg (model width &optional bottom-padding
                                            &key canvas-width separator-color
-                                           (family (face-attribute 'variable-pitch :family nil 'default)))
+                                           (family (face-attribute 'variable-pitch :family nil 'default))
+                                           (spinner-family (face-attribute 'fixed-pitch :family nil 'default)))
   "Lay out MODEL in font FAMILY at pixel WIDTH with BOTTOM-PADDING.
+Only the animation glyphs use SPINNER-FAMILY.
 CANVAS-WIDTH extends the image without moving its contents.  With
 SEPARATOR-COLOR, draw a solid rule spanning the canvas."
-  (let* ((fields (my/agent-shell-header--fields model t))
+  (let* ((fields (my/agent-shell-header--fields model))
          (size (map-elt model :font-size))
          (stride (max (map-elt model :font-height) (ceiling (* size 1.4))))
          (padding 6)
          (width (max 1 (- width (* 2 padding))))
+         (font-family (lambda (face)
+                        (if (eq face 'my/agent-shell-header-spinner) spinner-family family)))
+         (pixel-width (lambda (text face)
+                        (let ((weight (if (eq face 'my/agent-shell-header-model) 'medium 'normal)))
+                          (string-pixel-width
+                           (propertize text 'face `(:family ,(funcall font-family face)
+                                                    :weight ,weight :slant normal :width normal
+                                                    :inherit variable-pitch))))))
+         ;; A font fallback can make the shaded blocks wider than spaces.
+         ;; Give both the same cell width so padded frames don't move the label.
+         (spinner-cell (when (cdr (nth 2 fields))
+                         (max (funcall pixel-width " " 'my/agent-shell-header-spinner)
+                              (funcall pixel-width "░" 'my/agent-shell-header-spinner))))
          ;; A small allowance covers differences between Emacs and librsvg
          ;; font metrics, particularly fallback glyphs in model names.
          (measure (lambda (s)
-                    (let ((weight (if (eq (get-text-property 0 'face s)
-                                          'my/agent-shell-header-model)
-                                      'medium 'normal)))
-                      (* 1.08 (string-pixel-width
-                               (propertize s 'face `(:family ,family :weight ,weight
-                                                     :slant normal :width normal
-                                                     :inherit variable-pitch)))))))
+                    (let* ((face (get-text-property 0 'face s))
+                           (pixels (funcall pixel-width s face)))
+                      (ceiling (* 1.08 (if (eq face 'my/agent-shell-header-spinner)
+                                           (max pixels (* spinner-cell (string-width s)))
+                                         pixels))))))
          (runs (my/agent-shell-header--layout fields width measure))
          (rows (1+ (apply #'max 0 (mapcar (lambda (run) (nth 3 run)) runs))))
          (canvas-width (or canvas-width (+ width (* 2 padding))))
@@ -165,7 +186,7 @@ SEPARATOR-COLOR, draw a solid rule spanning the canvas."
     (dolist (run runs)
       (pcase-let ((`(,text ,face ,x ,row) run))
         (svg-text svg text :x (+ padding x) :y (+ padding size (* row stride))
-                  :font-family family :xml:space "preserve"
+                  :font-family (funcall font-family face) :xml:space "preserve"
                   :font-size size
                   :font-weight (if (eq face 'my/agent-shell-header-model) "500" "400")
                   :fill (agent-shell--svg-fill-color face))))
@@ -176,7 +197,8 @@ SEPARATOR-COLOR, draw a solid rule spanning the canvas."
 (defun my/agent-shell-header--text (fields width)
   "Render FIELDS within a single text header line of WIDTH columns."
   (let* ((left (append (nth 0 fields) (delq nil (list (nth 1 fields)))))
-         (activity (nth 2 fields))
+         (activity (when-let* ((runs (nth 2 fields)))
+                     (cons (mapconcat #'car runs "") (cdar runs))))
          (reserved (string-width (mapconcat #'car (append left (and activity (list activity))) " · ")))
          (title (my/agent-shell-header--fit-title (nth 3 fields) (- width reserved 3) #'string-width)))
     (replace-regexp-in-string
@@ -192,6 +214,7 @@ SEPARATOR-COLOR, draw a solid rule spanning the canvas."
          (graphic (and (eq agent-shell-header-style 'graphical)
                        (display-graphic-p) (image-type-available-p 'svg)))
          (family (when graphic (face-attribute 'variable-pitch :family frame 'default)))
+         (spinner-family (when graphic (face-attribute 'fixed-pitch :family frame 'default)))
          (font (face-attribute 'default :font frame))
          (font-size (and (fontp font) (font-get font :size)))
          (height (face-attribute 'default :height frame 'default))
@@ -205,7 +228,7 @@ SEPARATOR-COLOR, draw a solid rule spanning the canvas."
                         model))
          (width (window-body-width window t))
          (columns (window-body-width window))
-         (fields (my/agent-shell-header--fields model graphic))
+         (fields (my/agent-shell-header--fields model))
          (gap (max 8 (round (* 0.4 (frame-char-height frame)))))
          (native-face (if (and (not (mode-line-window-selected-p))
                                (facep 'header-line-inactive))
@@ -232,14 +255,16 @@ SEPARATOR-COLOR, draw a solid rule spanning the canvas."
                     (map-elt model :font-height) (frame-char-height)
                     (mapcar (lambda (face) (face-foreground face nil t))
                             '(default shadow my/agent-shell-header-model
-                              font-lock-constant-face font-lock-keyword-face warning error))
-                    family)))
+                              font-lock-constant-face font-lock-keyword-face
+                              my/agent-shell-header-spinner warning error))
+                    family spinner-family)))
     (or (cdr (assoc key my/agent-shell-header--render-cache))
         (let* ((text (if graphic
                          (propertize " " 'display
                                      (svg-image (my/agent-shell-header--svg
                                                  model width gap
                                                  :family family
+                                                 :spinner-family spinner-family
                                                  :canvas-width canvas-width
                                                  :separator-color separator-color)
                                                 :ascent 'center))
