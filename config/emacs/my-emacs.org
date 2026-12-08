@@ -1373,7 +1373,7 @@ Enable Flymake in Emacs Lisp buffers for in-editor diagnostics. Eglot manages di
 
 **** Bazel formatting and builds
 
-Use Tree-sitter for =BUILD=, =BUILD.bazel=, =MODULE.bazel= and =.bzl= files. Nix supplies the Starlark grammar. Keep bazel.el for Bazel commands and other file types, and run Buildifier before saving in both sets of modes. Use =M-x eglot= in a Bazel buffer to try Starpls; it does not start automatically. The trusted local-variable value below permits the specific Bazelisk manifest-render command rooted at the nearest =.dir-locals.el=; it does not grant blanket trust to arbitrary compile commands.
+Use Tree-sitter for =BUILD=, =BUILD.bazel=, =MODULE.bazel=, =.bzl= and =.star= files. Nix supplies the Starlark grammar. Keep bazel.el for Bazel commands and other file types, and run Buildifier before saving Bazel files in both sets of modes. Skip Buildifier for =.star= files, which may be non-Bazel Starlark. Use =M-x eglot= in a Bazel buffer to try Starpls; it does not start automatically. The trusted local-variable value below permits the specific Bazelisk manifest-render command rooted at the nearest =.dir-locals.el=; it does not grant blanket trust to arbitrary compile commands.
 
 #+begin_src emacs-lisp
 (use-package bazel
@@ -1384,6 +1384,7 @@ Use Tree-sitter for =BUILD=, =BUILD.bazel=, =MODULE.bazel= and =.bzl= files. Nix
 
 (use-package bazel-ts-mode
   :ensure nil
+  :mode ("\\.star\\'" . bazel-starlark-ts-mode)
   :commands (bazel-build-ts-mode bazel-module-ts-mode bazel-starlark-ts-mode)
   :init
   ;; The original Bazel associations can take precedence when bazel.el loads.

@@ -68,13 +68,15 @@
 ;;;###autoload
 (defun my/bazel-ts-enable-buildifier ()
   "Restore bazel.el's Buildifier setup in the Bazel Tree-sitter modes."
-  ;; The new modes share Bazel's commands, not its mode initialization.
-  (setq-local bazel--buildifier-type
-              (pcase major-mode
-                ('bazel-build-ts-mode 'build)
-                ('bazel-module-ts-mode 'module)
-                ('bazel-starlark-ts-mode 'bzl)))
-  (add-hook 'before-save-hook #'bazel--buildifier-before-save-hook nil t))
+  ;; .star files may be non-Bazel Starlark.
+  (unless (and buffer-file-name (string-suffix-p ".star" buffer-file-name t))
+    ;; The new modes share Bazel's commands, not its mode initialization.
+    (setq-local bazel--buildifier-type
+                (pcase major-mode
+                  ('bazel-build-ts-mode 'build)
+                  ('bazel-module-ts-mode 'module)
+                  ('bazel-starlark-ts-mode 'bzl)))
+    (add-hook 'before-save-hook #'bazel--buildifier-before-save-hook nil t)))
 
 (defvar my/eglot-mode-server-executables nil
   "Language server executables for automatic Eglot startup.")

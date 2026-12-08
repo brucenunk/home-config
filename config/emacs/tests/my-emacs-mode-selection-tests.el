@@ -70,6 +70,7 @@
                   ("BUILD.bazel" bazel-build-ts-mode "# build\n")
                   ("MODULE.bazel" bazel-module-ts-mode "# module\n")
                   ("rules.bzl" bazel-starlark-ts-mode "# rules\n")
+                  ("script.star" bazel-starlark-ts-mode "def example():\n    return True\n")
                   ("WORKSPACE" bazel-workspace-mode "# workspace\n")
                   ("README.md" markdown-mode "# Heading\n")
                   ("test.el" emacs-lisp-mode ";; Lisp\n")
@@ -112,7 +113,11 @@
                         "module( name=\"example\" )\n" "module(name = \"example\")\n")
                        ("rules.bzl" bazel-starlark-ts-mode bzl
                         "def example( value ):\n    return value\n"
-                        "def example(value):\n    return value\n")))
+                        "def example(value):\n    return value\n")
+                       ;; A standalone Starlark script keeps its original formatting.
+                       ("script.star" bazel-starlark-ts-mode nil
+                        "def example( value ):\n    return value\n"
+                        "def example( value ):\n    return value\n")))
           (pcase-let* ((`(,name ,mode ,type ,input ,expected) case)
                        (file (expand-file-name name dir)))
             ;; Edit an unformatted buffer and save through the normal hooks.
@@ -121,15 +126,18 @@
               (insert input)
               (set-auto-mode)
               (should (eq major-mode mode))
-              (should (treesit-parser-list))
+              (should (treesit-parser-list nil 'starlark))
               (should (eq bazel--buildifier-type type))
+              (if type
+                  (should (memq #'bazel--buildifier-before-save-hook before-save-hook))
+                (should-not (memq #'bazel--buildifier-before-save-hook before-save-hook)))
               (font-lock-ensure)
-              ;; With Starpls connected, Buildifier still owns the save hook.
+              ;; Starpls does not take over formatting in either file type.
               (cl-letf (((symbol-function 'eglot-managed-p) (lambda () t)))
                 (run-hooks 'eglot-managed-mode-hook))
               (should-not (memq #'eglot-format-buffer before-save-hook))
               (save-buffer))
-            ;; Buildifier's output must reach the file, not just the buffer.
+            ;; Check the saved file, not just the buffer.
             (with-temp-buffer
               (insert-file-contents file)
               (should (equal (buffer-string) expected)))))
