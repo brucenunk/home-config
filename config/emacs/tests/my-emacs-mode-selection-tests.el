@@ -117,6 +117,9 @@
                        ;; A standalone Starlark script keeps its original formatting.
                        ("script.star" bazel-starlark-ts-mode nil
                         "def example( value ):\n    return value\n"
+                        "def example( value ):\n    return value\n")
+                       ("standalone.star" my/starlark-ts-mode nil
+                        "def example( value ):\n    return value\n"
                         "def example( value ):\n    return value\n")))
           (pcase-let* ((`(,name ,mode ,type ,input ,expected) case)
                        (file (expand-file-name name dir)))
@@ -124,7 +127,10 @@
             (with-temp-buffer
               (setq buffer-file-name file)
               (insert input)
-              (set-auto-mode)
+              ;; Simulate an opt-in filename association from downstream.
+              (let ((auto-mode-alist (cons '("/standalone\\.star\\'" . my/starlark-ts-mode)
+                                          auto-mode-alist)))
+                (set-auto-mode))
               (should (eq major-mode mode))
               (should (treesit-parser-list nil 'starlark))
               (should (eq bazel--buildifier-type type))
@@ -132,7 +138,12 @@
                   (should (memq #'bazel--buildifier-before-save-hook before-save-hook))
                 (should-not (memq #'bazel--buildifier-before-save-hook before-save-hook)))
               (font-lock-ensure)
-              ;; Starpls does not take over formatting in either file type.
+              (unless type
+                (goto-char (point-min))
+                (search-forward "example")
+                (should (eq (get-text-property (match-beginning 0) 'face)
+                            'font-lock-function-name-face)))
+              ;; Neither language server should take over formatting.
               (cl-letf (((symbol-function 'eglot-managed-p) (lambda () t)))
                 (run-hooks 'eglot-managed-mode-hook))
               (should-not (memq #'eglot-format-buffer before-save-hook))
@@ -147,6 +158,43 @@
   ;; Org should follow the same remap even though there is no .yaml filename.
   (require 'org-src)
   (should (eq (org-src-get-lang-mode "yaml") 'yaml-ts-mode)))
+
+(ert-deftest my/mode-selection-bazel-tree-sitter-xref ()
+  (let* ((dir (make-temp-file "bazel-xref-" t))
+         (build (expand-file-name "BUILD.bazel" dir))
+         (defs (expand-file-name "defs.bzl" dir))
+         (library (expand-file-name "library.bzl" dir)))
+    (unwind-protect
+        (progn
+          ;; Include a commented-out target to check that xref uses real syntax.
+          (write-region "" nil (expand-file-name "MODULE.bazel" dir) nil 'silent)
+          (write-region (concat "# filegroup(name = 'lib')\n"
+                                "filegroup(name = 'lib')\n"
+                                "filegroup(name = 'app', srcs = [':lib'])\n")
+                        nil build nil 'silent)
+          (write-region "load('//:library.bzl', 'example')\n" nil defs nil 'silent)
+          (write-region "example = 1\n" nil library nil 'silent)
+          (dolist (case `((,build bazel-build-ts-mode ":lib" ,build 2)
+                          (,defs bazel-starlark-ts-mode "//:library.bzl" ,library 1)))
+            (pcase-let ((`(,file ,mode ,label ,target ,line) case))
+              (with-current-buffer (find-file-noselect file)
+                (should (eq major-mode mode))
+                (goto-char (point-max))
+                (search-backward label)
+                ;; Use the same backend selection and lookup as M-., without Eglot.
+                (let* ((backend (xref-find-backend))
+                       (identifier (xref-backend-identifier-at-point backend))
+                       (location (xref-item-location
+                                  (car (xref-backend-definitions backend identifier))))
+                       (marker (xref-location-marker location)))
+                  (should (eq backend 'bazel-mode))
+                  (with-current-buffer (marker-buffer marker)
+                    (should (file-equal-p buffer-file-name target))
+                    (should (= (line-number-at-pos marker) line))))))))
+      (dolist (file (list build defs library))
+        (when-let* ((buffer (get-file-buffer file)))
+          (kill-buffer buffer)))
+      (delete-directory dir t))))
 
 (ert-deftest my/mode-selection-eglot-hooks-and-availability ()
   (dolist (pair '((bash-ts-mode . "bash-language-server")
@@ -311,6 +359,31 @@
                  '(:plugins (:ruff (:enabled t :formatEnabled t)))))
   (should (equal (plist-get (default-value 'eglot-workspace-configuration) :formatting)
                  '(:StringStyle "double"))))
+
+(ert-deftest my/mode-selection-starlark-server-isolation ()
+  (require 'my-starlark-ts-mode)
+  (let* ((project (cons 'transient temporary-file-directory))
+         (eglot-server-programs
+          (cons '((my/starlark-ts-mode :language-id "starlark") . ("example-lsp"))
+                eglot-server-programs))
+         (bazel (car (eglot--lookup-mode 'bazel-starlark-ts-mode)))
+         (standalone (car (eglot--lookup-mode 'my/starlark-ts-mode)))
+         (eglot--servers-by-project (make-hash-table :test #'equal)))
+    (should (equal standalone '((my/starlark-ts-mode . "starlark"))))
+    ;; Use the real Eglot reuse logic with in-memory servers (their language maps).
+    (cl-letf (((symbol-function 'eglot--current-project) (lambda () project))
+              ((symbol-function 'eglot--languages) #'identity))
+      (dolist (case `((my/starlark-ts-mode ,standalone ,bazel)
+                      (bazel-starlark-ts-mode ,bazel ,standalone)
+                      (bazel-build-ts-mode ,bazel ,standalone)))
+        (pcase-let ((`(,mode ,expected ,other) case))
+          (with-temp-buffer
+            (setq major-mode mode)
+            ;; A server started first must not claim the other mode's buffer.
+            (puthash project (list other) eglot--servers-by-project)
+            (should-not (eglot-current-server))
+            (puthash project (list other expected) eglot--servers-by-project)
+            (should (eq (eglot-current-server) expected))))))))
 
 (ert-deftest my/mode-selection-format-only-managed-buffers ()
   (with-temp-buffer

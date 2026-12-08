@@ -9,7 +9,7 @@
 
 ;; Implementation for the configuration in my-emacs.org.
 ;; Public functions/commands:
-;;   - my/bazel-ts-enable-buildifier
+;;   - my/bazel-ts-setup
 ;;   - my/eglot-before-save-hook
 ;;   - my/eglot-ensure-if-server-available
 ;;   - my/jdtls-command
@@ -63,11 +63,13 @@
     (list "jdtls" "-data" (expand-file-name (concat name "-" hash) cache))))
 
 (defvar bazel--buildifier-type)
+(defvar bazel-mode-syntax-table)
+(defvar python-syntax-propertize-function)
 (declare-function bazel--buildifier-before-save-hook "bazel")
 
 ;;;###autoload
-(defun my/bazel-ts-enable-buildifier ()
-  "Restore bazel.el's Buildifier setup in the Bazel Tree-sitter modes."
+(defun my/bazel-ts-setup ()
+  "Restore bazel.el's label navigation and formatting in Bazel Tree-sitter modes."
   ;; .star files may be non-Bazel Starlark.
   (unless (and buffer-file-name (string-suffix-p ".star" buffer-file-name t))
     ;; The new modes share Bazel's commands, not its mode initialization.
@@ -76,7 +78,11 @@
                   ('bazel-build-ts-mode 'build)
                   ('bazel-module-ts-mode 'module)
                   ('bazel-starlark-ts-mode 'bzl)))
-    (add-hook 'before-save-hook #'bazel--buildifier-before-save-hook nil t)))
+    (add-hook 'before-save-hook #'bazel--buildifier-before-save-hook nil t)
+    ;; The xref backend uses Emacs syntax to recognize quoted labels and comments.
+    (set-syntax-table bazel-mode-syntax-table)
+    (setq-local syntax-propertize-function python-syntax-propertize-function)
+    (add-hook 'xref-backend-functions #'bazel-mode-xref-backend nil t)))
 
 (defvar my/eglot-mode-server-executables nil
   "Language server executables for automatic Eglot startup.")
@@ -85,7 +91,8 @@
 (defun my/eglot-before-save-hook ()
   "Format managed buffers on save unless the language uses other tooling."
   (if (and (eglot-managed-p)
-           (not (derived-mode-p 'bazel-mode 'js-base-mode 'typescript-ts-base-mode)))
+           (not (derived-mode-p 'bazel-mode 'my/starlark-ts-mode
+                                'js-base-mode 'typescript-ts-base-mode)))
       (add-hook 'before-save-hook #'eglot-format-buffer t t)
     (remove-hook 'before-save-hook #'eglot-format-buffer t)))
 
