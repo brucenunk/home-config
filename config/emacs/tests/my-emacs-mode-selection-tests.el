@@ -39,12 +39,14 @@
 (ert-deftest my/mode-selection-curated-remaps ()
   (should (equal treesit-enabled-modes
                  '(bash-ts-mode java-ts-mode js-ts-mode json-ts-mode
-                   python-ts-mode tsx-ts-mode typescript-ts-mode yaml-ts-mode)))
+                   python-ts-mode rust-ts-mode tsx-ts-mode typescript-ts-mode
+                   yaml-ts-mode)))
   (dolist (pair '((sh-mode . bash-ts-mode)
                   (java-mode . java-ts-mode)
                   (javascript-mode . js-ts-mode)
                   (js-json-mode . json-ts-mode)
                   (python-mode . python-ts-mode)
+                  (rust-mode . rust-ts-mode)
                   (yaml-mode . yaml-ts-mode)))
     (should (eq (major-mode-remap (car pair)) (cdr pair)))))
 
@@ -65,6 +67,7 @@
                   ("main.jsonnet" jsonnet-mode "{}\n")
                   ("main.libsonnet" jsonnet-mode "{}\n")
                   ("main.rego" rego-mode "package example\n")
+                  ("main.rs" rust-ts-mode "fn main() {}\n")
                   ("main.tf" terraform-mode "# config\n")
                   ("BUILD" bazel-build-ts-mode "# build\n")
                   ("BUILD.bazel" bazel-build-ts-mode "# build\n")
@@ -203,6 +206,7 @@
                   (nix-ts-mode . "nixd")
                   (python-ts-mode . "pylsp")
                   (rego-mode . "regal")
+                  (rust-ts-mode . "rust-analyzer")
                   (terraform-mode . "terraform-ls")
                   (tsx-ts-mode . "typescript-language-server")
                   (typescript-ts-mode . "typescript-language-server")
@@ -239,6 +243,7 @@
                   ("config.yml" yaml-ts-mode "yaml-language-server")
                   ("script.py" python-ts-mode "pylsp")
                   ("script.sh" bash-ts-mode "bash-language-server")
+                  ("main.rs" rust-ts-mode "rust-analyzer")
                   ("script.ts" typescript-ts-mode "typescript-language-server")
                   ("component.tsx" tsx-ts-mode "typescript-language-server")
                   ("script.js" js-ts-mode nil)
@@ -335,6 +340,7 @@
   (dolist (case '((yaml-ts-mode "yaml" "yaml-language-server" "--stdio")
                   (js-ts-mode "javascript" "typescript-language-server" "--stdio")
                   (tsx-ts-mode "typescriptreact" "typescript-language-server" "--stdio")
+                  (rust-ts-mode "rust" "rust-analyzer")
                   (typescript-ts-mode "typescript" "typescript-language-server" "--stdio")
                   (bazel-build-ts-mode "starlark" "starpls" "server")
                   (bazel-module-ts-mode "starlark" "starpls" "server")

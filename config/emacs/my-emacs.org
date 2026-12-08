@@ -1178,7 +1178,8 @@ Nix installs a curated grammar set. Use the Custom setter to enable built-in Tre
   ;; Use the Custom setter: it installs the corresponding mode remaps.
   ;; Go and Nix retain their explicit associations below.  Markdown is separate.
   (treesit-enabled-modes '(bash-ts-mode java-ts-mode js-ts-mode json-ts-mode
-                          python-ts-mode tsx-ts-mode typescript-ts-mode yaml-ts-mode)))
+                          python-ts-mode rust-ts-mode tsx-ts-mode typescript-ts-mode
+                          yaml-ts-mode)))
 #+end_src
 
 **** Language support
@@ -1214,6 +1215,7 @@ Use =C-c l= in Eglot-managed buffers for language-server commands. =C-c l r= off
       (nix-ts-mode . "nixd")
       (python-ts-mode . "pylsp")
       (rego-mode . "regal")
+      (rust-ts-mode . "rust-analyzer")
       (terraform-mode . "terraform-ls")
       (tsx-ts-mode . "typescript-language-server")
       (typescript-ts-mode . "typescript-language-server")
@@ -1223,7 +1225,7 @@ Use =C-c l= in Eglot-managed buffers for language-server commands. =C-c l r= off
   (eglot-managed-mode . my/eglot-before-save-hook)
   ((java-mode java-ts-mode) . my/jdtls-ensure)
   ((bash-ts-mode go-ts-mode jsonnet-mode nix-ts-mode python-ts-mode
-    rego-mode terraform-mode tsx-ts-mode typescript-ts-mode yaml-ts-mode)
+    rego-mode rust-ts-mode terraform-mode tsx-ts-mode typescript-ts-mode yaml-ts-mode)
    . my/eglot-ensure-if-server-available)
   :custom
   (eglot-events-buffer-config '(:size 0) "Disable the events buffer")
@@ -1325,6 +1327,12 @@ Use Regal’s language-server command for Rego buffers managed by Eglot. Registe
   (add-to-list 'eglot-server-programs
                '(rego-mode . ("regal" "language-server"))))
 #+end_src
+
+***** Rust
+
+Open =.rs= files in the built-in =rust-ts-mode= using the grammar supplied by Nix. Eglot uses its built-in =rust-analyzer= registration and starts only when the server is on the checkout host's PATH, including over TRAMP. Eglot-managed buffers use the shared format-on-save hook.
+
+The Rust Nix feature supplies =rust-analyzer=, Cargo, the compiler, Rustfmt and Clippy. Run =cargo check= or =cargo test= with =M-x compile= from the crate or workspace directory. For projects that pin a different toolchain, make that project's development environment available to Emacs.
 
 ***** Terraform
 

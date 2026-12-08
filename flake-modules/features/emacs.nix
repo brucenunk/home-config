@@ -104,6 +104,7 @@ let
           tree-sitter-proto
           tree-sitter-python
           tree-sitter-rego
+          tree-sitter-rust
           (import ../../pkgs/tree-sitter-starlark.nix { inherit pkgs; })
           tree-sitter-tsx
           tree-sitter-typescript
