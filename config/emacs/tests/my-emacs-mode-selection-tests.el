@@ -371,6 +371,15 @@
     (should (memq 'font-lock-function-name-face (ensure-list name-face)))
     (should (memq 'font-lock-number-face (ensure-list number-face)))))
 
+(ert-deftest my/mode-selection-starlark-fence-without-a-grammar-stays-plain ()
+  (require 'my-starlark-ts-mode)
+  ;; Fontifying a fence must not try to install a missing grammar.
+  (with-temp-buffer
+    (cl-letf (((symbol-function 'treesit-ready-p) (lambda (&rest _) nil))
+              ((symbol-function 'treesit-ensure-installed) (lambda (&rest _) (ert-fail "Unexpected installation"))))
+      (my/starlark-fence-mode)
+      (should (eq major-mode 'fundamental-mode)))))
+
 (ert-deftest my/mode-selection-starlark-echo-compacts-literals-and-selects ()
   (skip-unless (treesit-ready-p 'starlark t))
   ;; Reflow by syntax, not by joining arbitrary lines or changing string contents.
@@ -379,7 +388,11 @@
     (should-not (my/starlark-hover-echo map 20)))
   (should (equal (my/starlark-hover-echo "```starlark\nCOUNT = select(\n    prod = 200,\n)\n```" 80)
                  "COUNT = select(prod = 200)"))
-  (should-not (my/starlark-hover-echo "```starlark\nPORTS = {\n    443: port(),\n}\n```" 80)))
+  (should-not (my/starlark-hover-echo "```starlark\nPORTS = {\n    443: port(),\n}\n```" 80))
+  ;; A preview shouldn't recurse indefinitely through nested literals.
+  (should-not (my/starlark-hover-echo
+               (concat "```starlark\nVALUE = " (make-string 20 ?\[) "\n0\n"
+                       (make-string 20 ?\]) "\n```") 90)))
 
 (ert-deftest my/mode-selection-starlark-echo-previews-named-select-cases ()
   (skip-unless (treesit-ready-p 'starlark t))
@@ -391,7 +404,10 @@
     (should (equal (my/starlark-hover-echo hover 22) "COUNT = select(…)")))
   ;; Without a default, show two named cases and skip computed values.
   (let ((hover "```starlark\nCOUNT = select(\n    prod = get_count(),\n    test = 1,\n    staging = 2,\n)\n```"))
-    (should (equal (my/starlark-hover-echo hover 80) "COUNT = select(test = 1, staging = 2, …)"))))
+    (should (equal (my/starlark-hover-echo hover 80) "COUNT = select(test = 1, staging = 2, …)")))
+  ;; Reflow a long single line, choosing a pair that fits together.
+  (let ((hover "```starlark\nCOUNT = select(very_long_production_name = 200, test = 2, default = 6)\n```"))
+    (should (equal (my/starlark-hover-echo hover 43) "COUNT = select(test = 2, default = 6, …)"))))
 
 (ert-deftest my/mode-selection-starlark-echo-keeps-required-parameters-in-long-signatures ()
   (skip-unless (treesit-ready-p 'starlark t))
@@ -401,6 +417,9 @@
   ;; Width, not the number of source lines, determines when to abbreviate.
   (should (equal (my/starlark-hover-echo "```python\ndef f(*, a: int, b = a_long_default(1, 2))\n```" 28)
                  "def f(*, a: int, …)"))
+  ;; A long variadic name doesn't hide the required keyword that follows it.
+  (should (equal (my/starlark-hover-echo "```python\ndef f(port: int, *very_long_extra_arguments, enabled: bool)\n```" 40)
+                 "def f(port: int, *, enabled: bool, …)"))
   ;; The larger optional parameter should not hide required keyword arguments.
   (let ((hover (concat "```starlark\ndef port_mapping(\n    *,\n    port: int,\n"
                        "    target_port: int,\n    protocol: Enum | None = default(\n"

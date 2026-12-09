@@ -16,25 +16,29 @@
     (let ((text (treesit-node-text node t)))
       (unless (string-match-p "[\r\n]" text) text))))
 
-(defun my/starlark-hover--literal (node)
+(defun my/starlark-hover--literal (node &optional depth)
   "Compact a supported literal NODE without changing its values or order.
-Return nil for comments, computed expressions, or multiline strings."
-  (let* ((type (treesit-node-type node))
-         (delimiters (assoc type '(("dictionary" "{" "}") ("list" "[" "]")
-                                  ("tuple" "(" ")")))))
-    (cond
-     (delimiters
-      (let ((parts (mapcar #'my/starlark-hover--literal (treesit-node-children node t))))
-        (when (cl-every #'stringp parts)
-          (concat (nth 1 delimiters) (string-join parts ", ")
-                  (when (and (equal type "tuple") (= (length parts) 1)) ",")
-                  (nth 2 delimiters)))))
-     ((equal type "pair")
-      (let ((key (my/starlark-hover--literal (treesit-node-child-by-field-name node "key")))
-            (value (my/starlark-hover--literal (treesit-node-child-by-field-name node "value"))))
-        (when (and key value) (concat key ": " value))))
-     ((member type '("integer" "float" "string" "true" "false" "none"))
-      (my/starlark-hover--one-line node)))))
+Return nil for comments, computed expressions, or multiline strings.
+Limit nesting with DEPTH; an echo preview doesn't need an arbitrary subtree."
+  (when (< (or depth 0) 12)
+    (let* ((next (1+ (or depth 0)))
+           (type (treesit-node-type node))
+           (delimiters (assoc type '(("dictionary" "{" "}") ("list" "[" "]")
+                                    ("tuple" "(" ")")))))
+      (cond
+       (delimiters
+        (let ((parts (mapcar (lambda (child) (my/starlark-hover--literal child next))
+                             (treesit-node-children node t))))
+          (when (cl-every #'stringp parts)
+            (concat (nth 1 delimiters) (string-join parts ", ")
+                    (when (and (equal type "tuple") (= (length parts) 1)) ",")
+                    (nth 2 delimiters)))))
+       ((equal type "pair")
+        (let ((key (my/starlark-hover--literal (treesit-node-child-by-field-name node "key") next))
+              (value (my/starlark-hover--literal (treesit-node-child-by-field-name node "value") next)))
+          (when (and key value) (concat key ": " value))))
+       ((member type '("integer" "float" "string" "true" "false" "none"))
+        (my/starlark-hover--one-line node))))))
 
 (defun my/starlark-hover--select (call width)
   "Preview up to two literal keyword cases in select CALL within WIDTH.
@@ -56,11 +60,17 @@ Mark omitted cases, including expressions that can't be previewed safely."
                   (concat "select(" (string-join (if (= (length labels) (length args))
                                                      labels
                                                    (append labels '("…"))) ", ") ")")))
-      (dolist (entry preferred)
-        (when (< (length shown) 2)
-          (let ((candidate (append shown (list (cdr entry)))))
-            (when (<= (string-width (render candidate)) width)
-              (setq shown candidate)))))
+      (setq shown (when default
+                    (cl-loop for entry in named
+                             for pair = (list (cdr entry) (cdr default))
+                             when (<= (string-width (render pair)) width)
+                             return pair)))
+      (unless shown
+        (dolist (entry preferred)
+          (when (< (length shown) 2)
+            (let ((candidate (append shown (list (cdr entry)))))
+              (when (<= (string-width (render candidate)) width)
+                (setq shown candidate))))))
       (render shown))))
 
 (defun my/starlark-hover--assignment (node width)
@@ -100,7 +110,8 @@ mark omissions explicitly instead of truncating a nested default value."
      (t
       (let ((kept prefix))
         (cl-loop for param in params
-                 for label in labels
+                 for original in labels
+                 for label = (if (my/starlark-hover--node-p param "list_splat_pattern") "*" original)
                  unless (or (member (treesit-node-type param)
                                     '("default_parameter" "typed_default_parameter"
                                       "dictionary_splat_pattern"))
@@ -121,9 +132,7 @@ Leave previews that already fit on one line alone."
           (when (and (string-match "^```[ \t]*$" hover start)
                      (<= (- (match-beginning 0) start) 4096))
             (let ((code (string-trim-right (substring-no-properties hover start (match-beginning 0)))))
-              (when (or (string-match-p "\n" code)
-                        (and (string-prefix-p "def " code)
-                             (> (string-width code) width)))
+              (when (or (string-match-p "\n" code) (> (string-width code) width))
                 code))))))))
 
 (defun my/starlark-hover--insert-source (code)
@@ -200,9 +209,11 @@ original documentation and metadata. Respect explicit non-numeric previews."
                       (if-let* ((props (cdr doc))
                                 ((eq (plist-get props :origin) 'eglot-hover-eldoc-function))
                                 ((numberp (plist-get props :echo)))
-                                (preview (my/starlark-hover-echo (car doc) width)))
-                          (cons (car doc) (plist-put (copy-sequence props) :echo
-                                                     (my/starlark-hover-fontify-echo preview)))
+                                (preview (condition-case-unless-debug nil
+                                             (when-let* ((text (my/starlark-hover-echo (car doc) width)))
+                                               (my/starlark-hover-fontify-echo text))
+                                           (error nil))))
+                          (cons (car doc) (plist-put (copy-sequence props) :echo preview))
                         doc))
                     (car args))
             (cdr args)))))
