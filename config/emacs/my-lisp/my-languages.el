@@ -44,13 +44,17 @@
       (cons 'transient (file-truename root)))))
 
 (defun my/jdtls-cache-home ()
-  "Return the cache directory on the host of `default-directory'."
-  (if (file-remote-p default-directory)
+  "Return the cache directory as a path local to the host of `default-directory'."
+  (if-let* ((remote (file-remote-p default-directory)))
       (or (with-temp-buffer
             (when (eq 0 (process-file "printenv" nil '(t nil) nil "XDG_CACHE_HOME"))
               (let ((value (string-remove-suffix "\n" (buffer-string))))
                 (when (string-prefix-p "/" value) value))))
-          (file-local-name (expand-file-name "~/.cache")))
+          ;; A bare tilde can expand on the Emacs host even in a TRAMP buffer.
+          (let ((cache (file-local-name (expand-file-name (concat remote "~/.cache")))))
+            (unless (string-prefix-p "/" cache)
+              (error "Cannot resolve the JDT LS cache on %s" remote))
+            cache))
     (xdg-cache-home)))
 
 (defun my/jdtls-command (_interactive project)

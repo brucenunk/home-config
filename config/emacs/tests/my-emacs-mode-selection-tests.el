@@ -319,21 +319,30 @@
       (delete-directory dir t))))
 
 (ert-deftest my/mode-selection-jdtls-remote-cache ()
-  ;; Stand in for remote process execution and path canonicalization.
-  (let* ((root "/ssh:devbox:/worktrees/checkout/")
-         (project (cons 'transient root)))
+  (require 'tramp-rpc)
+  ;; Use TRAMP RPC's real filename handling without connecting to a devbox.
+  (let* ((root "/rpc:devbox:/worktrees/checkout/")
+         (project (cons 'transient root))
+         (suffix (concat "/jdtls/worktrees/checkout-"
+                         (substring (secure-hash 'sha256 "/worktrees/checkout") 0 12)))
+         (xdg-cache "/home/dev/cache"))
     (cl-letf (((symbol-function 'file-truename) #'identity)
+              ((symbol-function 'tramp-rpc-handle-get-home-directory)
+               (lambda (&rest _) "/home/dev"))
               ((symbol-function 'process-file)
                (lambda (program _infile _destination _display variable)
                  (should (equal default-directory root))
                  (should (equal (list program variable) '("printenv" "XDG_CACHE_HOME")))
-                 (insert "/home/dev/cache\n")
-                 0)))
-      ;; The server must receive a plain absolute path on the devbox.
+                 (if xdg-cache
+                     (progn (insert xdg-cache "\n") 0)
+                   1))))
+      ;; Use the remote XDG cache without a TRAMP prefix in the argument.
       (should (equal (my/jdtls-command nil project)
-                     (list "jdtls" "-data"
-                           (concat "/home/dev/cache/jdtls/worktrees/checkout-"
-                                   (substring (secure-hash 'sha256 "/worktrees/checkout") 0 12))))))))
+                     (list "jdtls" "-data" (concat xdg-cache suffix))))
+      ;; When XDG_CACHE_HOME is unset, use the remote home, not Emacs's home.
+      (setq xdg-cache nil)
+      (should (equal (my/jdtls-command nil project)
+                     (list "jdtls" "-data" (concat "/home/dev/.cache" suffix)))))))
 
 (ert-deftest my/mode-selection-eglot-hover-prefers-the-signature-to-a-repeated-title ()
   (require 'markdown-mode)
