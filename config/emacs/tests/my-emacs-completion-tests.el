@@ -18,6 +18,15 @@
   (should (eq (key-binding (kbd "M-s g")) #'consult-ripgrep))
   (should-not (eq (key-binding (kbd "M-s r")) #'consult-ripgrep)))
 
+(ert-deftest my/avy-and-embark-use-direct-bindings-in-org-too ()
+  (require 'my-emacs-org)
+  ;; Org normally takes C-, for agenda cycling; both chords should work there.
+  (dolist (mode '(fundamental-mode org-mode))
+    (with-temp-buffer
+      (funcall mode)
+      (should (eq (key-binding (kbd "C-.")) #'avy-goto-char-timer))
+      (should (eq (key-binding (kbd "C-,")) #'embark-act)))))
+
 (ert-deftest my/project-annotation-shows-the-current-git-branch ()
   (let ((directory (make-temp-file "project-branch-test-" t)))
     (unwind-protect

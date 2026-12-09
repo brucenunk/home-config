@@ -591,13 +591,13 @@ Keep =C-x b= scoped to the current frame. At the empty prompt, type =o SPC= for 
 
 *** Contextual actions (Embark)
 
-Use =C-.= to act on the target at point or the current minibuffer candidate. Embark offers context-specific actions without first copying the target into a separate command.
+Use =C-,= to act on the target at point or the current minibuffer candidate. Embark offers context-specific actions without first copying the target into a separate command.
 
 #+begin_src emacs-lisp
 (use-package embark
   :ensure nil
   :bind
-  (("C-." . embark-act)))
+  ("C-," . embark-act))
 #+end_src
 
 *** Search actions and previews
@@ -623,7 +623,7 @@ Register agent reference actions only when the agent implementation and Embark/C
 
 Upstream: [[https://github.com/abo-abo/avy][package homepage]].
 
-Use =M-s c= to jump to visible text with character-based target selection across all windows. The configured label keys and De Bruijn style control target labels; dispatch actions can copy, move, kill or yank at a target instead of just visiting it.
+Use =C-.= to jump to visible text with character-based target selection across all windows. The configured label keys and De Bruijn style control target labels; dispatch actions can copy, move, kill or yank at a target instead of just visiting it.
 
 #+begin_src emacs-lisp
 (use-package avy
@@ -641,7 +641,7 @@ Use =M-s c= to jump to visible text with character-based target selection across
   (avy-keys '(?a ?t ?e ?n ?i ?c))
   (avy-style 'de-bruijn)
   :bind
-  ("M-s c" . avy-goto-char-timer))
+  ("C-." . avy-goto-char-timer))
 #+end_src
 
 *** Edit search results (Wgrep)
@@ -805,6 +805,8 @@ Implementation: [[file:my-lisp/my-editing.el][my-editing.el]].
 
 Enable Shift-arrow text selection outside Org’s special editing contexts, preserving shortcuts for headings, timestamps, tables, and list bullets. In list items, bullet cycling requires point to be directly on the bullet.
 
+Let =C-,= fall through to Embark instead of cycling agenda files in Org.
+
 The =org-mode= hook calls =my/prose-wrap= to enable soft wrapping and hide continuation indicators without inserting physical newlines. Advice around Org’s block fontifier calls =my/org-fontify-comment-block= to give comment blocks theme-derived shadow styling.
 
 =my/org-refresh-heading-scaling= restores heading sizes immediately and after a theme changes the underlying faces. Keep =enable-theme-functions= registration in =:config=: it receives a theme argument and should not run this Org-specific helper before Org has loaded.
@@ -818,9 +820,10 @@ The =org-mode= hook calls =my/prose-wrap= to enable soft wrapping and hide conti
   (org-support-shift-select t)
   (org-export-headline-levels 6)
   :config
+  (add-hook 'enable-theme-functions #'my/org-refresh-heading-scaling)
   (advice-add 'org-fontify-meta-lines-and-blocks :around
               #'my/org-fontify-comment-block)
-  (add-hook 'enable-theme-functions #'my/org-refresh-heading-scaling)
+  (keymap-unset org-mode-map "C-,")
   (my/org-refresh-heading-scaling))
 #+end_src
 
