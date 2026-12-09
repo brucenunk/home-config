@@ -335,6 +335,113 @@
                            (concat "/home/dev/cache/jdtls/worktrees/checkout-"
                                    (substring (secure-hash 'sha256 "/worktrees/checkout") 0 12))))))))
 
+(ert-deftest my/mode-selection-eglot-hover-prefers-the-signature-to-a-repeated-title ()
+  (require 'markdown-mode)
+  ;; Starva puts an escaped Markdown name before the fenced signature.
+  (let* ((markup (concat "## ipv6\\_gateway\\_select\n\n"
+                         "```python\ndef ipv6_gateway_select(ipv6_value, default_value)\n```\n\n"
+                         "Select the target configuration."))
+         (hover (eglot--hover-info markup)))
+    ;; The signature is the first visible line, and the prose still follows it.
+    (should (equal (substring-no-properties hover)
+                   (substring markup (string-match "```" markup))))
+    (should (get-text-property (string-match "\n" hover) 'invisible hover))))
+
+(ert-deftest my/mode-selection-eglot-hover-keeps-other-headings-but-at-normal-size ()
+  (require 'markdown-mode)
+  ;; A meaningful heading isn't removed, even if followed by a signature.
+  (let* ((markup "## Usage\n\n```python\ndef ipv6_gateway_select(value)\n```\n\nText.")
+         (original (eglot--format-markup markup))
+         (hover (eglot--hover-info markup))
+         (title (string-match "Usage" markup)))
+    (should (equal (substring-no-properties hover) markup))
+    (should (eq (get-text-property title 'face original) 'markdown-header-face-2))
+    (should (eq (get-text-property title 'face hover) 'bold))
+    (should (equal (eglot--hover-info '(:kind "plaintext" :value "## Plain text"))
+                   "## Plain text"))))
+
+(ert-deftest my/mode-selection-eglot-fontifies-starlark-fences ()
+  (skip-unless (treesit-ready-p 'starlark t))
+  (require 'markdown-mode)
+  ;; The fence uses the standalone grammar, not just Markdown's block face.
+  (let* ((hover (eglot--hover-info "```starlark\ndef make():\n    return 123\n```"))
+         (name-face (get-text-property (string-match "make" hover) 'face hover))
+         (number-face (get-text-property (string-match "123" hover) 'face hover)))
+    (should (eq (markdown-get-lang-mode "starlark") 'my/starlark-fence-mode))
+    (should (memq 'font-lock-function-name-face (ensure-list name-face)))
+    (should (memq 'font-lock-number-face (ensure-list number-face)))))
+
+(ert-deftest my/mode-selection-starlark-echo-compacts-literals-and-selects ()
+  (skip-unless (treesit-ready-p 'starlark t))
+  ;; Reflow by syntax, not by joining arbitrary lines or changing string contents.
+  (let ((map "```starlark\n_PORT_MAP = {\n    443: 9000,\n    \"a, b\": [80, 81],\n}\n```"))
+    (should (equal (my/starlark-hover-echo map 80) "_PORT_MAP = {443: 9000, \"a, b\": [80, 81]}"))
+    (should-not (my/starlark-hover-echo map 20)))
+  (should (equal (my/starlark-hover-echo "```starlark\nCOUNT = select(\n    prod = 200,\n)\n```" 80)
+                 "COUNT = select(prod = 200)"))
+  (should-not (my/starlark-hover-echo "```starlark\nPORTS = {\n    443: port(),\n}\n```" 80)))
+
+(ert-deftest my/mode-selection-starlark-echo-previews-named-select-cases ()
+  (skip-unless (treesit-ready-p 'starlark t))
+  ;; Prefer a named case and the default over dumping the whole selector.
+  (let ((hover (concat "```starlark\nCOUNT = select(\n    prod = 200,\n"
+                       "    test = get_count(),\n    staging = 2,\n    default = 6,\n)\n```")))
+    (should (equal (my/starlark-hover-echo hover 80) "COUNT = select(prod = 200, default = 6, …)"))
+    (should (equal (my/starlark-hover-echo hover 32) "COUNT = select(prod = 200, …)"))
+    (should (equal (my/starlark-hover-echo hover 22) "COUNT = select(…)")))
+  ;; Without a default, show two named cases and skip computed values.
+  (let ((hover "```starlark\nCOUNT = select(\n    prod = get_count(),\n    test = 1,\n    staging = 2,\n)\n```"))
+    (should (equal (my/starlark-hover-echo hover 80) "COUNT = select(test = 1, staging = 2, …)"))))
+
+(ert-deftest my/mode-selection-starlark-echo-keeps-required-parameters-in-long-signatures ()
+  (skip-unless (treesit-ready-p 'starlark t))
+  ;; A multiline declaration can still fit, including a nested default and return type.
+  (should (equal (my/starlark-hover-echo "```python\ndef f(\n    a: int,\n    b = pair(1, 2),\n) -> str\n```" 80)
+                 "def f(a: int, b = pair(1, 2)) -> str"))
+  ;; Width, not the number of source lines, determines when to abbreviate.
+  (should (equal (my/starlark-hover-echo "```python\ndef f(*, a: int, b = a_long_default(1, 2))\n```" 28)
+                 "def f(*, a: int, …)"))
+  ;; The larger optional parameter should not hide required keyword arguments.
+  (let ((hover (concat "```starlark\ndef port_mapping(\n    *,\n    port: int,\n"
+                       "    target_port: int,\n    protocol: Enum | None = default(\n"
+                       "        \"TCP\",\n    ),\n) -> port_mapping_record:\n```")))
+    (should (equal (my/starlark-hover-echo hover 75)
+                   "def port_mapping(*, port: int, target_port: int, …)"))))
+
+(ert-deftest my/mode-selection-starlark-echo-fontifies-previews-with-omissions ()
+  (skip-unless (treesit-ready-p 'starlark t))
+  ;; Fontify a real token next to an omission without coloring the placeholder.
+  (let* ((preview "COUNT = select(prod = 200, …)")
+         (colored (my/starlark-hover-fontify-echo preview)))
+    (should (equal preview (substring-no-properties colored)))
+    (should (memq 'font-lock-number-face
+                  (ensure-list (get-text-property (string-match "200" colored) 'face colored))))
+    (should (eq (get-text-property (string-match "…" colored) 'face colored)
+                'markdown-code-face)))
+  ;; A bare signature can be colored; genuinely unparseable syntax stays plain.
+  (let ((signature (my/starlark-hover-fontify-echo "def make(*, port: int, …)")))
+    (should (memq 'font-lock-function-name-face
+                  (ensure-list (get-text-property 4 'face signature)))))
+  (should (equal-including-properties (my/starlark-hover-fontify-echo "items = [") "items = [")))
+
+(ert-deftest my/mode-selection-starlark-echo-leaves-full-eldoc-and-other-providers-alone ()
+  (skip-unless (treesit-ready-p 'starlark t))
+  (let* ((source "```starlark\nPORTS = {\n    443: 9000,\n}\n```\n\nFull docs.")
+         (doc (list source :origin 'eglot-hover-eldoc-function :echo 22))
+         (other (list source :origin 'eglot-signature-eldoc-function :echo 22))
+         (args (list (list doc other) nil)))
+    (with-temp-buffer
+      (setq major-mode 'my/starlark-ts-mode)
+      ;; Only the copied hover entry gets an echo override. The full sibling
+      ;; display sees the same records it would have seen without the advice.
+      (pcase-let ((`((,hover ,signature) nil) (my/starlark-hover-echo-args args)))
+        (should (eq (car hover) source))
+        (should (equal (plist-get (cdr hover) :echo) "PORTS = {443: 9000}"))
+        (should (eq signature other))
+        (should (= (plist-get (cdr doc) :echo) 22))))
+    (with-temp-buffer
+      (should (eq (my/starlark-hover-echo-args args) args)))))
+
 (ert-deftest my/mode-selection-eglot-server-settings ()
   ;; Check actual Eglot mode matching, including IDs used by multi-mode servers.
   (dolist (case '((yaml-ts-mode "yaml" "yaml-language-server" "--stdio")

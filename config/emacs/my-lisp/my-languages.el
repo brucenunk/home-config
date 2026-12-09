@@ -87,6 +87,47 @@
 (defvar my/eglot-mode-server-executables nil
   "Language server executables for automatic Eglot startup.")
 
+(defun my/eglot--normal-hover-face (face)
+  "Replace a scaled Markdown heading FACE with ordinary bold in a hover.
+Leave other faces, such as code fontification, unchanged."
+  (if (memq face '(markdown-header-face markdown-header-face-1
+                   markdown-header-face-2 markdown-header-face-3
+                   markdown-header-face-4 markdown-header-face-5
+                   markdown-header-face-6))
+      'bold
+    face))
+
+(defun my/eglot-format-hover (hover)
+  "Prepare rendered Eglot HOVER text for both ElDoc displays.
+When the leading Markdown title repeats the name in the following fenced
+`def' signature, omit the title so the echo area previews the signature.
+Keep the rest of the documentation, using normal-sized headings without
+changing Markdown faces globally."
+  (let ((case-fold-search nil)
+        (hover (copy-sequence hover)))
+    ;; A generated title immediately before the matching `def' adds nothing.
+    ;; Keep the original text properties on the fence, signature, and docs.
+    (when (and (get-text-property 0 'markdown-heading hover)
+               (string-match
+                "\\`#+[ \t]+\\([^\n]+\\)\n\n+\\(```[^\n]*\n[ \t]*def[ \t]+\\([[:alnum:]_]+\\)[ \t]*(\\)"
+                hover))
+      (let ((title (match-string-no-properties 1 hover))
+            (start (match-beginning 2))
+            (name (match-string-no-properties 3 hover)))
+        (when (equal (string-replace "\\_" "_" (string-trim title)) name)
+          (setq hover (substring hover start)))))
+    (let ((pos 0))
+      (while (< pos (length hover))
+        (let* ((end (next-single-property-change pos 'face hover (length hover)))
+               (face (get-text-property pos 'face hover))
+               (normal (if (consp face)
+                           (mapcar #'my/eglot--normal-hover-face face)
+                         (my/eglot--normal-hover-face face))))
+          (unless (equal face normal)
+            (put-text-property pos end 'face normal hover))
+          (setq pos end))))
+    hover))
+
 ;;;###autoload
 (defun my/eglot-before-save-hook ()
   "Format managed buffers on save unless the language uses other tooling."

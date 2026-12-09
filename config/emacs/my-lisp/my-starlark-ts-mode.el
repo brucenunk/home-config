@@ -12,6 +12,11 @@
 (define-derived-mode my/starlark-ts-mode bazel-ts--base-mode "Starlark"
   "Major mode for Starlark files outside the Bazel dialect.")
 
+;; Markdown skips `*-ts-mode' symbols that aren't registered for files.
+;; Give fences their own mode without changing how Starlark files are opened.
+(define-derived-mode my/starlark-fence-mode my/starlark-ts-mode "Starlark Fence"
+  "Fontify Starlark fences in Markdown and Eglot hovers.")
+
 (provide 'my-starlark-ts-mode)
 
 ;;; my-starlark-ts-mode.el ends here

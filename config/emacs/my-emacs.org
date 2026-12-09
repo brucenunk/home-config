@@ -1192,6 +1192,10 @@ Only start Eglot for configured modes when their server executable is available;
 
 Use =C-c l= in Eglot-managed buffers for language-server commands. =C-c l r= offers code actions, =C-u C-c l r= filters by action kind, and =C-c l R= renames the symbol at point. =C-c l f= goes straight to quick fixes. Reconnect with =M-x eglot-reconnect= if needed.
 
+Keep Markdown headings in Eglot hovers at normal size without changing Markdown buffers. When a generated title just repeats the name in the following fenced function signature, omit the title so ElDoc previews the signature instead. =C-c l h= shows the full hover.
+
+For Starlark hovers, [[file:my-lisp/my-starlark-hover.el][my-starlark-hover.el]] supplies a compact, syntax-highlighted preview only to the echo area. Fit small literals and short signatures on one line, preview up to two literal =select(...)= cases without choosing a branch, and prefer required parameters in longer signatures. Keep the original layout in the full hover.
+
 #+begin_src emacs-lisp
 (use-package eglot
   :ensure nil
@@ -1235,6 +1239,9 @@ Use =C-c l= in Eglot-managed buffers for language-server commands. =C-c l r= off
   (eglot-sync-connect nil "Never block LSP connection attempts")
   (eglot-send-changes-idle-time 0.2 "Send data to the server faster")
   :config
+  (advice-add 'eglot--hover-info :filter-return #'my/eglot-format-hover)
+  (require 'my-starlark-hover)
+  (advice-add 'eldoc-display-in-echo-area :filter-args #'my/starlark-hover-echo-args)
   (add-to-list 'eglot-server-programs
                '(nix-ts-mode . ("nixd" :initializationOptions
                                 (:formatting (:command ["nixfmt"]))))))
@@ -1387,6 +1394,8 @@ Without Eglot, =M-.= on a quoted label in a Bazel buffer uses bazel.el's label r
 
 Use =M-x eglot= to start Starpls for Bazel and =.star= files by default. A downstream configuration can associate other Starlark buffers with =my/starlark-ts-mode= through =auto-mode-alist= and register a separate server for that mode in =eglot-server-programs= with the =starlark= language ID. This preserves Tree-sitter highlighting without inheriting Bazel formatting or sharing Bazel's Eglot session.
 
+Use the standalone Starlark mode to fontify =starlark= fences in Markdown, including the code in Eglot hovers.
+
 The trusted local-variable value below permits the specific Bazelisk manifest-render command rooted at the nearest =.dir-locals.el=; it does not grant blanket trust to arbitrary compile commands.
 
 #+begin_src emacs-lisp
@@ -1396,7 +1405,11 @@ The trusted local-variable value below permits the specific Bazelisk manifest-re
   :custom
   (bazel-buildifier-before-save t))
 
+(autoload 'my/starlark-fence-mode "my-starlark-ts-mode" nil t)
 (autoload 'my/starlark-ts-mode "my-starlark-ts-mode" nil t)
+
+(with-eval-after-load 'markdown-mode
+  (add-to-list 'markdown-code-lang-modes '("starlark" . my/starlark-fence-mode)))
 
 (use-package bazel-ts-mode
   :ensure nil
