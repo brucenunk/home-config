@@ -40,6 +40,7 @@ in
           config.flake.modules.homeManager.agents
           config.flake.modules.homeManager.battery-alerts
           config.flake.modules.homeManager.bazel
+          config.flake.modules.homeManager.bazel2eclipse
           config.flake.modules.homeManager.darkman
           config.flake.modules.homeManager.direnv
           config.flake.modules.homeManager.emacs

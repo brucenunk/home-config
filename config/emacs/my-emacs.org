@@ -1261,9 +1261,11 @@ Open =.go= files in the built-in tree-sitter Go mode. Nix supplies the grammar; 
 
 ***** Java
 
-Open =.java= files in =java-ts-mode=. Start JDT LS manually with =M-x eglot= from an application Java buffer. Once connected, use =M-.= to jump to a definition and =M-,= to return. Use =M-s g= for text search (prefix argument to choose a directory).
+Open =.java= files in =java-ts-mode=. Java does not start Eglot by default. Use =M-x eglot= for Maven, or =M-x my/java-setup-bazel-project= for Bazel. Once connected, use =M-.= to jump to a definition and =M-,= to return. Use =M-s g= for text search (prefix argument to choose a directory).
 
 For a definition in a dependency JAR, ask JDT LS for the attached or decompiled source and open a read-only temporary copy on the Emacs host, including when JDT LS is running over TRAMP.
+
+****** Maven: import the application POM
 
 Eglot starts the import at the nearest ancestor with a =pom.xml=, stopping before the Git root so it never falls back to importing the whole checkout. Maven can still pull in modules and dependencies outside that directory. JDT LS indexes remain under =${XDG_CACHE_HOME:-$HOME/.cache}/jdtls/worktrees/= on the checkout host, separated by canonical Maven project path. The Home Manager option =brucenunk.homeManager.languageServers.jdtls.launchJdk= controls the server launcher, not the project toolchain.
 
@@ -1272,7 +1274,21 @@ Eglot starts the import at the nearest ancestor with a =pom.xml=, stopping befor
   (add-hook 'project-find-functions #'my/jdtls-project)
   (advice-add 'eglot-uri-to-path :around #'my/jdtls-uri-to-path)
   (add-to-list 'eglot-server-programs
-               '((java-ts-mode java-mode) . my/jdtls-command)))
+               '((java-ts-mode java-mode) . my/java-eglot-command)))
+#+end_src
+
+****** Bazel: prepare the classpath before starting Eglot
+
+From a production Java file under =src/main/java=, run =M-x my/java-setup-bazel-project=. The Git checkout root must also be the Bazel workspace root. The command finds the source's direct production Java target, asks Bazel for its compile classpath, and builds or downloads its Java dependencies without building the owning target. Progress and failures appear in =*Bazel Java preparation*=.
+
+On success, =bazel2eclipse= writes =.project= and =.classpath= beside the application's =src/= directory. JDT LS imports that Eclipse project, not the Maven or Gradle project, and uses a separate per-checkout cache under =${XDG_CACHE_HOME:-$HOME/.cache}/jdtls/bazel/=. The tool refuses to replace tracked files, symlinks, or metadata it doesn't own. If an earlier version's =.project= lost its ownership marker when JDT LS rewrote it, inspect and move it aside before rerunning setup. The =bazel2eclipse= Home Manager module adds both filenames to the checkout host's global Git ignores. If you install only the CLI, add them to the checkout's local exclude file instead.
+
+Rerun setup when the Bazel classpath changes. Eglot restarts if the generated metadata changed. Visiting a file never runs Bazel; only projects explicitly prepared in the current Emacs session can reconnect automatically.
+
+Install =bazel2eclipse= (the =bazel2eclipse= Home Manager module or flake package), Git, Bazel, and JDT LS on the checkout host, which is the remote host for a TRAMP buffer. Leave =my/java-bazel-program= at =nil= to use =bazel= from that host's =PATH=, or set it to an executable name, an absolute path on that host, or a checkout-relative path such as =tools/bazel=. Use a trusted buffer-local setting if only particular checkouts need a wrapper.
+
+#+begin_src emacs-lisp
+(autoload 'my/java-setup-bazel-project "my-eglot-bazel-java" nil t)
 #+end_src
 
 ***** Jsonnet

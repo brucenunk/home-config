@@ -324,7 +324,8 @@ in
               mkdir -p "$HOME"
               # Keep Nix site-start for grammar paths; batch skips the user init.
               emacs --batch -q ${emacsTestPaths} \
-                --load my-emacs-mode-selection-tests --funcall ert-run-tests-batch-and-exit
+                --load my-emacs-mode-selection-tests --load my-eglot-bazel-java-tests \
+                --funcall ert-run-tests-batch-and-exit
               touch "$out"
             '';
         emacs-excali =

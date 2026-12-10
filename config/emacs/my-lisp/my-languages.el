@@ -12,6 +12,7 @@
 ;;   - my/bazel-ts-setup
 ;;   - my/eglot-before-save-hook
 ;;   - my/eglot-ensure-if-server-available
+;;   - my/java-eglot-command
 ;;   - my/jdtls-command
 ;;   - my/jdtls-project
 ;;   - my/jdtls-uri-to-path
@@ -22,6 +23,7 @@
 (require 'subr-x)
 (require 'xdg)
 
+(declare-function my/eglot-bazel-java-contact "my-eglot-bazel-java")
 (declare-function eglot-current-server "eglot")
 (declare-function jsonrpc-request "jsonrpc")
 (declare-function project-root "project")
@@ -74,6 +76,11 @@
     (let ((cache (expand-file-name "jdtls/worktrees/" (my/jdtls-cache-home))))
       (list "jdtls" "-data" (expand-file-name (concat name "-" hash) cache)
             :initializationOptions '(:extendedClientCapabilities (:classFileContentsSupport t))))))
+
+(defun my/java-eglot-command (interactive project)
+  "Use Bazel for an explicitly prepared PROJECT, otherwise use Maven."
+  (or (and (fboundp 'my/eglot-bazel-java-contact) (my/eglot-bazel-java-contact project))
+      (my/jdtls-command interactive project)))
 
 (defun my/jdtls-clean-source-directory ()
   "Delete the temporary source views created by this Emacs session."
