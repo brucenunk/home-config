@@ -6,6 +6,10 @@ The flake exports `homeConfigurations."james@wampa"` and modules under
 `flake.modules.homeManager`. Consumers opt into each module explicitly and must
 provide the shared `llm-agents` package overlay.
 
+## Tools
+
+- [`bazel2eclipse`](pkgs/bazel2eclipse/README.org): generate a JDT LS project from Bazel's Java compile classpath.
+
 ## Maintenance
 
 - `flake-modules/features/`: feature implementation and registration.
