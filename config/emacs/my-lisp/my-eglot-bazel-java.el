@@ -129,6 +129,17 @@ Another Java buffer can then reuse that pending connection."
           (cons (equal (match-string-no-properties 1) "changed")
                 (match-string-no-properties 2)))))))
 
+(defun my/eglot-bazel-java--summary (log root changed)
+  "Summarize preparation of ROOT from LOG and whether its metadata CHANGED."
+  (let* ((name (file-name-nondirectory (directory-file-name root)))
+         (jars (with-current-buffer log
+                 (save-excursion
+                   (goto-char (point-max))
+                   (when (re-search-backward (concat "^\\([0-9]+ jars\\) for " (regexp-quote name) "$") nil t)
+                     (match-string-no-properties 1))))))
+    (format "Bazel Java: %s ready (%sproject metadata %s)."
+            name (if jars (concat jars "; ") "") (if changed "updated" "unchanged"))))
+
 (defun my/eglot-bazel-java--finished (origin source process _event)
   "Read PROCESS's result and opt SOURCE's project in after successful preparation.
 Start JDT immediately only if ORIGIN still visits SOURCE."
@@ -143,7 +154,7 @@ Start JDT immediately only if ORIGIN still visits SOURCE."
                 (unless (file-in-directory-p source root)
                   (user-error "Bazel returned a project root outside the current source tree"))
                 (cl-pushnew root my/eglot-bazel-java--roots :test #'equal)
-                (message "Bazel Java project prepared: %s" root)
+                (message "%s" (my/eglot-bazel-java--summary log root (car ready)))
                 (when (and (buffer-live-p origin)
                            (equal (buffer-local-value 'buffer-file-name origin) source))
                   (with-current-buffer origin
@@ -160,14 +171,13 @@ Start JDT immediately only if ORIGIN still visits SOURCE."
 ;;;###autoload
 (defun my/java-setup-bazel-project ()
   "Prepare and open a JDT project for the current Bazel Java source.
-Run Bazel in the background and show progress in `*Bazel Java preparation*'.
+Run Bazel in the background and keep its output in `*Bazel Java preparation*'.
 Start or refresh Eglot for this project only after the CLI succeeds."
   (interactive)
   (unless (and buffer-file-name (derived-mode-p 'java-mode 'java-ts-mode))
     (user-error "Run this from a Java file buffer"))
   (when (process-live-p my/eglot-bazel-java--process)
-    (display-buffer (process-buffer my/eglot-bazel-java--process))
-    (user-error "A Bazel Java preparation is already running"))
+    (user-error "Bazel Java preparation is already running; see *Bazel Java preparation*"))
   (let* ((source buffer-file-name)
          (origin (current-buffer))
          (default-directory (file-name-directory source))
@@ -186,7 +196,7 @@ Start or refresh Eglot for this project only after the CLI succeeds."
                           :command command
                           :sentinel (lambda (process event)
                                       (my/eglot-bazel-java--finished origin source process event)))))
-    (display-buffer log)))
+    (message "Preparing Bazel Java project…")))
 
 ;; Let Eglot, but not ordinary project commands, use the prepared project root.
 (add-hook 'project-find-functions #'my/eglot-bazel-java--project -10)

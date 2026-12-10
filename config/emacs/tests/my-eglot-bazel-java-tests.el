@@ -32,7 +32,8 @@
           (with-temp-buffer
             (setq buffer-file-name source major-mode 'java-mode)
             (setq-local my/java-bazel-program "tools/bazel")
-            (cl-letf (((symbol-function 'display-buffer) #'ignore)
+            (cl-letf (((symbol-function 'display-buffer)
+                       (lambda (&rest _) (ert-fail "Setup should not display its log")))
                       ((symbol-function 'my/eglot-bazel-java--connect)
                        (lambda (dir changed) (setq connected (list dir changed)))))
               ;; Wait for the asynchronous sentinel to opt the project in.
@@ -75,6 +76,17 @@
     (insert "ready\tunchanged\t/work/checkout/app\n")
     (should (equal (my/eglot-bazel-java--ready (current-buffer))
                    '(nil . "/work/checkout/app")))))
+
+(ert-deftest my/eglot-bazel-java-summary ()
+  (with-temp-buffer
+    ;; A valid ready record is sufficient even if the jar count is absent.
+    (insert "ready\tunchanged\t/work/checkout/app\n")
+    (should (equal (my/eglot-bazel-java--summary (current-buffer) "/work/checkout/app/" nil)
+                   "Bazel Java: app ready (project metadata unchanged)."))
+    ;; The CLI reports the count on stderr, which can arrive after stdout.
+    (insert "200 jars for app\n")
+    (should (equal (my/eglot-bazel-java--summary (current-buffer) "/work/checkout/app/" t)
+                   "Bazel Java: app ready (200 jars; project metadata updated)."))))
 
 (ert-deftest my/eglot-bazel-java-project-only-for-prepared-java ()
   "Keep Eglot in the nearest prepared app without changing other project lookups."
