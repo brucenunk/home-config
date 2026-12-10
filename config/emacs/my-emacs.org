@@ -1191,7 +1191,7 @@ Configure language servers and individual editing modes together. The shared Egl
 
 ***** Language servers
 
-Only start Eglot for configured modes when their server executable is available; a broad prog-mode hook would be noisy. Java additionally requires a worktree-level POM. Format managed buffers before saving except in Bazel and JS/TS modes, where Buildifier or project tooling owns formatting. Allow slower remote server startup and keep connections asynchronous.
+Only start Eglot for configured modes when their server executable is available; a broad prog-mode hook would be noisy. Java does not start Eglot automatically. Format managed buffers before saving except in Bazel and JS/TS modes, where Buildifier or project tooling owns formatting. Allow slower remote server startup and keep connections asynchronous.
 
 Use =C-c l= in Eglot-managed buffers for language-server commands. =C-c l r= offers code actions, =C-u C-c l r= filters by action kind, and =C-c l R= renames the symbol at point. =C-c l f= goes straight to quick fixes. Reconnect with =M-x eglot-reconnect= if needed.
 
@@ -1230,7 +1230,6 @@ For Starlark hovers, [[file:my-lisp/my-starlark-hover.el][my-starlark-hover.el]]
 
   :hook
   (eglot-managed-mode . my/eglot-before-save-hook)
-  ((java-mode java-ts-mode) . my/jdtls-ensure)
   ((bash-ts-mode go-ts-mode jsonnet-mode nix-ts-mode python-ts-mode
     rego-mode rust-ts-mode terraform-mode tsx-ts-mode typescript-ts-mode yaml-ts-mode)
    . my/eglot-ensure-if-server-available)
@@ -1262,13 +1261,16 @@ Open =.go= files in the built-in tree-sitter Go mode. Nix supplies the grammar; 
 
 ***** Java
 
-Open =.java= files in =java-ts-mode=. Start JDT LS automatically only when the Git worktree root contains =pom.xml= and =jdtls= is on the PATH of the machine hosting the checkout, including for TRAMP buffers. JDT LS imports from the worktree root rather than a nested module. The Emacs config does not generate project files or invoke Maven itself. Use =M-x eglot= to start the server manually elsewhere.
+Open =.java= files in =java-ts-mode=. Start JDT LS manually with =M-x eglot= from an application Java buffer. Once connected, use =M-.= to jump to a definition and =M-,= to return. Use =M-s g= for text search (prefix argument to choose a directory).
 
-Store JDT LS indexes under =${XDG_CACHE_HOME:-$HOME/.cache}/jdtls/worktrees/= on that machine. A hash of the canonical worktree path keeps same-named worktrees separate. The Home Manager option =brucenunk.homeManager.languageServers.jdtls.launchJdk= controls only the server launcher; project Java versions come from their build configuration.
+For a definition in a dependency JAR, ask JDT LS for the attached or decompiled source and open a read-only temporary copy on the Emacs host, including when JDT LS is running over TRAMP.
+
+Eglot starts the import at the nearest ancestor with a =pom.xml=, stopping before the Git root so it never falls back to importing the whole checkout. Maven can still pull in modules and dependencies outside that directory. JDT LS indexes remain under =${XDG_CACHE_HOME:-$HOME/.cache}/jdtls/worktrees/= on the checkout host, separated by canonical Maven project path. The Home Manager option =brucenunk.homeManager.languageServers.jdtls.launchJdk= controls the server launcher, not the project toolchain.
 
 #+begin_src emacs-lisp
 (with-eval-after-load 'eglot
   (add-hook 'project-find-functions #'my/jdtls-project)
+  (advice-add 'eglot-uri-to-path :around #'my/jdtls-uri-to-path)
   (add-to-list 'eglot-server-programs
                '((java-ts-mode java-mode) . my/jdtls-command)))
 #+end_src

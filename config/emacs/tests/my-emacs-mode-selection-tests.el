@@ -14,8 +14,9 @@
 (require 'my-emacs-excali)
 (require 'eglot)
 
-(defun my/mode-selection-test--git (default-directory &rest args)
+(defun my/mode-selection-test--git (directory &rest args)
   (with-temp-buffer
+    (setq default-directory directory)
     (should (eq 0 (apply #'process-file "git" nil t nil args)))))
 
 (defun my/mode-selection-test--select (name contents)
@@ -266,7 +267,7 @@
         (should (equal lookups (and (nth 2 case) (list (nth 2 case)))))))))
 
 (ert-deftest my/mode-selection-jdtls-maven-worktrees ()
-  ;; Give two same-named linked worktrees both root and nested module POMs.
+  ;; Give two linked worktrees both root and nested application POMs.
   (let* ((dir (file-name-as-directory (make-temp-file "java-worktrees-" t)))
          (repo (expand-file-name "repo/" dir))
          (cache (expand-file-name "cache/" dir))
@@ -286,32 +287,26 @@
               (my/mode-selection-test--git repo "worktree" "add" "--quiet" "--detach" root)
               (make-directory module)
               (write-region "<project/>\n" nil (expand-file-name "pom.xml" module))
+              (write-region "<project/>\n" nil (expand-file-name "pom.xml" root))
               (with-temp-buffer
                 (setq default-directory module
                       buffer-file-name (expand-file-name "Example.java" module))
-                (let ((starts 0) (available t))
-                  (cl-letf (((symbol-function 'executable-find)
-                             (lambda (program remote)
-                               (should (equal (list program remote) '("jdtls" t)))
-                               (and available "/test/jdtls")))
-                            ((symbol-function 'eglot-ensure) (lambda () (cl-incf starts))))
-                    ;; A nested POM alone does not trigger auto-start.
-                    (set-auto-mode)
-                    (should (= starts 0))
-                    (write-region "<project/>\n" nil (expand-file-name "pom.xml" root))
-                    (setq available nil)
-                    (set-auto-mode)
-                    (should (= starts 0))
-                    ;; The worktree POM and a host-local server are both present.
-                    (setq available t)
-                    (set-auto-mode)
-                    (should (= starts 1))))
-                ;; Resolve the project and command through Eglot, without starting it.
+                (cl-letf (((symbol-function 'executable-find)
+                           (lambda (_program &optional _remote) "/test/server"))
+                          ((symbol-function 'eglot-ensure)
+                           (lambda () (ert-fail "Java must not auto-start Eglot"))))
+                  (set-auto-mode))
+                (should-error (my/jdtls-command nil (cons 'transient root))
+                              :type 'user-error)
+                ;; Resolve the project and command Eglot would use when started manually.
                 (should-not (my/jdtls-project module))
                 (pcase-let ((`(,_ ,project ,_ ,command ,_) (eglot--guess-contact)))
-                  (should (equal (project-root project) (file-truename root)))
+                  (should (equal (project-root project) (file-truename module)))
                   (should (equal (seq-take command 2) '("jdtls" "-data")))
-                  (should (string-prefix-p (expand-file-name "jdtls/worktrees/checkout-" cache)
+                  (should (equal (nthcdr 3 command)
+                                 '(:initializationOptions (:extendedClientCapabilities
+                                                           (:classFileContentsSupport t)))))
+                  (should (string-prefix-p (expand-file-name "jdtls/worktrees/module-" cache)
                                            (nth 2 command)))
                   (push (nth 2 command) data-paths)))))
           ;; Worktrees do not share indexes, even when their basenames match.
@@ -321,12 +316,16 @@
 (ert-deftest my/mode-selection-jdtls-remote-cache ()
   (require 'tramp-rpc)
   ;; Use TRAMP RPC's real filename handling without connecting to a devbox.
-  (let* ((root "/rpc:devbox:/worktrees/checkout/")
+  (let* ((root "/rpc:devbox:/worktrees/checkout/app/")
+         (abbreviated-root "/rpc:devbox:~/checkout/app/")
          (project (cons 'transient root))
-         (suffix (concat "/jdtls/worktrees/checkout-"
-                         (substring (secure-hash 'sha256 "/worktrees/checkout") 0 12)))
+         (suffix (concat "/jdtls/worktrees/app-"
+                         (substring (secure-hash 'sha256 "/worktrees/checkout/app") 0 12)))
          (xdg-cache "/home/dev/cache"))
     (cl-letf (((symbol-function 'file-truename) #'identity)
+              ((symbol-function 'my/java-maven-root) (lambda (_) abbreviated-root))
+              ((symbol-function 'file-equal-p)
+               (lambda (a b) (and (equal a abbreviated-root) (equal b root))))
               ((symbol-function 'tramp-rpc-handle-get-home-directory)
                (lambda (&rest _) "/home/dev"))
               ((symbol-function 'process-file)
@@ -337,12 +336,41 @@
                      (progn (insert xdg-cache "\n") 0)
                    1))))
       ;; Use the remote XDG cache without a TRAMP prefix in the argument.
-      (should (equal (my/jdtls-command nil project)
-                     (list "jdtls" "-data" (concat xdg-cache suffix))))
+      (should (equal (nth 2 (my/jdtls-command nil project)) (concat xdg-cache suffix)))
       ;; When XDG_CACHE_HOME is unset, use the remote home, not Emacs's home.
       (setq xdg-cache nil)
-      (should (equal (my/jdtls-command nil project)
-                     (list "jdtls" "-data" (concat "/home/dev/.cache" suffix)))))))
+      (should (equal (nth 2 (my/jdtls-command nil project)) (concat "/home/dev/.cache" suffix))))))
+
+(ert-deftest my/mode-selection-jdtls-class-file-source ()
+  (let ((uri "jdt://contents/example.jar/pkg/Example.java?handle")
+        (source "package pkg;\nclass Example {}\n")
+        (kill-emacs-hook nil)
+        (my/jdtls-source-directory nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'eglot-current-server) (lambda () 'test-jdtls))
+                  ((symbol-function 'jsonrpc-request)
+                   (lambda (server method params)
+                     (should (eq server 'test-jdtls))
+                     (should (eq method :java/classFileContents))
+                     (should (equal params (list :uri uri)))
+                     source)))
+          ;; Resolve a real Eglot URI into a local, read-only Java file.
+          (let ((file (eglot-uri-to-path uri)))
+            (should-not (file-remote-p file))
+            (should (file-in-directory-p file my/jdtls-source-directory))
+            (should (equal (file-name-nondirectory file) "Example.java"))
+            (should (= (file-modes file) #o400))
+            (with-temp-buffer
+              (insert-file-contents file)
+              (should (equal (buffer-string) source)))
+            (should (equal (eglot-uri-to-path uri) file))
+            ;; When the JAR changes, the same URI must not reopen stale source.
+            (setq source "package pkg;\nclass Example { int changed; }\n")
+            (should-not (equal (eglot-uri-to-path uri) file)))
+          ;; Non-JDT URIs still go through the normal resolver, including plist keys.
+          (should (eq (my/jdtls-uri-to-path #'identity :file:///example.java)
+                      :file:///example.java)))
+      (my/jdtls-clean-source-directory))))
 
 (ert-deftest my/mode-selection-eglot-hover-prefers-the-signature-to-a-repeated-title ()
   (require 'markdown-mode)

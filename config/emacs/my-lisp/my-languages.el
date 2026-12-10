@@ -13,8 +13,8 @@
 ;;   - my/eglot-before-save-hook
 ;;   - my/eglot-ensure-if-server-available
 ;;   - my/jdtls-command
-;;   - my/jdtls-ensure
 ;;   - my/jdtls-project
+;;   - my/jdtls-uri-to-path
 
 ;;; Code:
 
@@ -22,26 +22,31 @@
 (require 'subr-x)
 (require 'xdg)
 
+(declare-function eglot-current-server "eglot")
+(declare-function jsonrpc-request "jsonrpc")
 (declare-function project-root "project")
 
-(defun my/jdtls-maven-root (directory)
-  "Return the Git worktree root for DIRECTORY if it contains a POM."
-  (when-let* ((root (locate-dominating-file directory ".git")))
-    (when (file-regular-p (expand-file-name "pom.xml" root))
+(defvar my/jdtls-source-directory nil
+  "Private local directory for temporary JDT LS source views.")
+
+(defun my/java-maven-root (directory)
+  "Find the nearest POM above DIRECTORY, stopping before the Git root."
+  ;; TODO: Support standalone Git-root POMs without reintroducing the
+  ;; whole-monorepo import that this policy avoids.
+  (let ((root (locate-dominating-file
+               directory
+               (lambda (dir)
+                 (or (file-exists-p (expand-file-name ".git" dir))
+                     (file-regular-p (expand-file-name "pom.xml" dir)))))))
+    (when (and root (not (file-exists-p (expand-file-name ".git" root))))
       root)))
 
-(defun my/jdtls-ensure ()
-  "Start JDT LS only for a Maven-ready worktree with jdtls on PATH."
-  (when (and (my/jdtls-maven-root default-directory)
-             (executable-find "jdtls" t))
-    (eglot-ensure)))
-
 (defun my/jdtls-project (directory)
-  "Use the Git worktree containing DIRECTORY as JDT LS's Maven project."
+  "Use the nearest Maven scope containing DIRECTORY as JDT LS's project."
   (when (and (bound-and-true-p eglot-lsp-context)
              (derived-mode-p 'java-mode 'java-ts-mode))
-    (when-let* ((root (my/jdtls-maven-root directory)))
-      (cons 'transient (file-truename root)))))
+    (when-let* ((root (my/java-maven-root directory)))
+      (cons 'transient (file-name-as-directory (file-truename root))))))
 
 (defun my/jdtls-cache-home ()
   "Return the cache directory as a path local to the host of `default-directory'."
@@ -59,12 +64,48 @@
 
 (defun my/jdtls-command (_interactive project)
   "Return the JDT LS command with a dedicated cache for PROJECT."
-  (let* ((default-directory (file-truename (project-root project)))
+  (let* ((default-directory (file-name-as-directory (file-truename (project-root project))))
          (root (directory-file-name (file-local-name default-directory)))
          (name (file-name-nondirectory root))
-         (hash (substring (secure-hash 'sha256 root) 0 12))
-         (cache (expand-file-name "jdtls/worktrees/" (my/jdtls-cache-home))))
-    (list "jdtls" "-data" (expand-file-name (concat name "-" hash) cache))))
+         (hash (substring (secure-hash 'sha256 root) 0 12)))
+    (unless (when-let* ((maven-root (my/java-maven-root default-directory)))
+              (file-equal-p maven-root default-directory))
+      (user-error "JDT LS needs an application pom.xml, not a Git-root POM"))
+    (let ((cache (expand-file-name "jdtls/worktrees/" (my/jdtls-cache-home))))
+      (list "jdtls" "-data" (expand-file-name (concat name "-" hash) cache)
+            :initializationOptions '(:extendedClientCapabilities (:classFileContentsSupport t))))))
+
+(defun my/jdtls-clean-source-directory ()
+  "Delete the temporary source views created by this Emacs session."
+  (when (and my/jdtls-source-directory (file-directory-p my/jdtls-source-directory))
+    (delete-directory my/jdtls-source-directory t)))
+
+(defun my/jdtls-uri-to-path (original uri)
+  "Resolve JDT LS class-file URI for xref; pass other URIs to ORIGINAL."
+  ;; TODO: A first JAR jump can land on the wrong line while JDT attaches
+  ;; sources. Check whether the definition range and contents came from
+  ;; different versions of the view before deciding how to handle it.
+  (if-let* ((server (and (stringp uri) (string-prefix-p "jdt://contents/" uri)
+                        (eglot-current-server))))
+      (let ((source (jsonrpc-request server :java/classFileContents (list :uri uri))))
+        (unless (and (stringp source) (not (string-empty-p source)))
+          (user-error "JDT LS did not return source for this class file"))
+        (unless my/jdtls-source-directory
+          (setq my/jdtls-source-directory
+                (make-temp-file (expand-file-name "jdtls-source-" (default-value 'temporary-file-directory)) t))
+          (add-hook 'kill-emacs-hook #'my/jdtls-clean-source-directory))
+        ;; Keep different JAR versions separate, and don't use server-controlled paths.
+        (let* ((name (replace-regexp-in-string "[^[:alnum:]_$]" "_"
+                                               (file-name-base (car (split-string uri "[?]")))))
+               (directory (expand-file-name (secure-hash 'sha256 source) my/jdtls-source-directory))
+               (file (expand-file-name (concat name ".java") directory)))
+          (unless (file-exists-p file)
+            (make-directory directory t)
+            (let ((coding-system-for-write 'utf-8-unix))
+              (write-region source nil file nil 'silent))
+            (set-file-modes file #o400))
+          file))
+    (funcall original uri)))
 
 (defvar bazel--buildifier-type)
 (defvar bazel-mode-syntax-table)
