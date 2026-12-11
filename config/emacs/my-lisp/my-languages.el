@@ -184,7 +184,7 @@ changing Markdown faces globally."
 (defun my/eglot-before-save-hook ()
   "Format managed buffers on save unless the language uses other tooling."
   (if (and (eglot-managed-p)
-           (not (derived-mode-p 'bazel-mode 'my/starlark-ts-mode
+           (not (derived-mode-p 'bazel-mode 'my/starlark-ts-mode 'java-mode 'java-ts-mode
                                 'js-base-mode 'typescript-ts-base-mode)))
       (add-hook 'before-save-hook #'eglot-format-buffer t t)
     (remove-hook 'before-save-hook #'eglot-format-buffer t)))

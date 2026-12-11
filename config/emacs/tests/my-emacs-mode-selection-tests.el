@@ -11,6 +11,7 @@
 ;; Load the real generated language module, without UI, server or user overrides.
 (require 'my-emacs-languages)
 
+(require 'apheleia)
 (require 'my-emacs-excali)
 (require 'eglot)
 
@@ -575,6 +576,58 @@
       (cl-letf (((symbol-function 'eglot-managed-p) (lambda () t)))
         (run-hooks 'eglot-managed-mode-hook))
       (should-not (memq #'eglot-format-buffer before-save-hook)))))
+
+(defun my/mode-selection-test--save-and-wait-for-apheleia ()
+  "Save the current buffer and wait for Apheleia's asynchronous resave."
+  (let ((deadline (+ (float-time) 10))
+        (finished nil))
+    (add-hook 'apheleia-post-format-hook (lambda () (setq finished t)) nil t)
+    (save-buffer)
+    (while (and (not finished) (< (float-time) deadline))
+      (accept-process-output nil 0.05))
+    (should finished)))
+
+(ert-deftest my/mode-selection-java-formats-on-save ()
+  (let ((directory (make-temp-file "java-format-test-" t))
+        (formatted "class Example {\n  int value = 1;\n}\n"))
+    (unwind-protect
+        (dolist (mode '(java-mode java-ts-mode))
+          (with-temp-buffer
+            (setq buffer-file-name (expand-file-name "Example.java" directory))
+            (funcall mode)
+            (insert "class Example {int value=1;}\n")
+
+            ;; Saving without a language server still persists formatted text.
+            (should apheleia-mode)
+            (my/mode-selection-test--save-and-wait-for-apheleia)
+            (should (equal (buffer-string) formatted))
+            (with-temp-buffer
+              (insert-file-contents (expand-file-name "Example.java" directory))
+              (should (equal (buffer-string) formatted)))
+
+            ;; Connecting Eglot doesn't register a second formatter.
+            (cl-letf (((symbol-function 'eglot-managed-p) (lambda () t)))
+              (run-hooks 'eglot-managed-mode-hook))
+            (should-not (memq #'eglot-format-buffer before-save-hook))
+            (delete-file buffer-file-name)))
+      (delete-directory directory t))))
+
+(ert-deftest my/mode-selection-java-format-command-override ()
+  (let ((directory (make-temp-file "java-format-test-" t)))
+    (unwind-protect
+        (with-temp-buffer
+          (setq buffer-file-name (expand-file-name "Example.java" directory))
+          (java-mode)
+          (insert "class Example {}\n")
+
+          ;; A buffer-local selection uses its command and the visited path.
+          (setq-local apheleia-formatter 'test-java)
+          (let ((apheleia-formatters
+                 `((test-java . ("sh" "-c" "test \"$1\" = \"$2\" && tr a-z A-Z"
+                                 "test-java" filepath ,buffer-file-name)))))
+            (my/mode-selection-test--save-and-wait-for-apheleia))
+          (should (equal (buffer-string) "CLASS EXAMPLE {}\n")))
+      (delete-directory directory t))))
 
 (provide 'my-emacs-mode-selection-tests)
 ;;; my-emacs-mode-selection-tests.el ends here

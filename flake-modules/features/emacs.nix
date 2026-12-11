@@ -33,6 +33,7 @@ let
           (import ../../pkgs/agent-shell-gc.nix { inherit pkgs epkgs; })
           (import ../../pkgs/agent-shell-notifications.nix { inherit pkgs epkgs; })
           (import ../../pkgs/agent-shell-tramp.nix { inherit pkgs epkgs; })
+          apheleia
           auto-dark
           avy
           bazel
@@ -317,6 +318,7 @@ in
                 emacs
                 pkgs.bazel-buildtools
                 pkgs.git
+                pkgs.google-java-format
               ];
             }
             ''

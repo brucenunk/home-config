@@ -21,6 +21,7 @@
         # Keep the Eglot startup policy in config/emacs/my-emacs.org in sync.
         home.packages = with pkgs; [
           bash-language-server
+          google-java-format
           (jdt-language-server.override {
             jdk25 = config.brucenunk.homeManager.languageServers.jdtls.launchJdk;
           })

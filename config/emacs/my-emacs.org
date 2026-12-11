@@ -1191,7 +1191,7 @@ Configure language servers and individual editing modes together. The shared Egl
 
 ***** Language servers
 
-Only start Eglot for configured modes when their server executable is available; a broad prog-mode hook would be noisy. Java does not start Eglot automatically. Format managed buffers before saving except in Bazel and JS/TS modes, where Buildifier or project tooling owns formatting. Allow slower remote server startup and keep connections asynchronous.
+Only start Eglot for configured modes when their server executable is available; a broad prog-mode hook would be noisy. Java does not start Eglot automatically. Format managed buffers before saving except in Bazel, Java, and JS/TS modes, which use separate formatters. Allow slower remote server startup and keep connections asynchronous.
 
 Use =C-c l= in Eglot-managed buffers for language-server commands. =C-c l r= offers code actions, =C-u C-c l r= filters by action kind, and =C-c l R= renames the symbol at point. =C-c l f= goes straight to quick fixes. Reconnect with =M-x eglot-reconnect= if needed.
 
@@ -1263,7 +1263,18 @@ Open =.go= files in the built-in tree-sitter Go mode. Nix supplies the grammar; 
 
 Open =.java= files in =java-ts-mode=. Java does not start Eglot by default. Use =M-x eglot= for Maven, or =M-x my/java-setup-bazel-project= for Bazel. Once connected, use =M-.= to jump to a definition and =M-,= to return. Use =M-s g= for text search (prefix argument to choose a directory).
 
+Apheleia formats both Java modes on save using its built-in =google-java-format= command, independently of Eglot. It formats after the initial save and saves again if it applies changes. For TRAMP buffers it runs the formatter on the checkout host, where the executable must be installed.
+
+To override it in trusted configuration, register a command in =apheleia-formatters= and select it buffer-locally with =apheleia-formatter=. Use a TRAMP filename for an absolute executable path in a remote buffer. For arguments, use paths local to the checkout host or the =filepath= placeholder for the visited file's absolute path. The formatter can still read source from stdin.
+
 For a definition in a dependency JAR, ask JDT LS for the attached or decompiled source and open a read-only temporary copy on the Emacs host, including when JDT LS is running over TRAMP.
+
+#+begin_src emacs-lisp
+(use-package apheleia
+  :hook ((java-mode java-ts-mode) . apheleia-mode)
+  :custom
+  (apheleia-remote-algorithm 'remote))
+#+end_src
 
 ****** Maven: import the application POM
 
