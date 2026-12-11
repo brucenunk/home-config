@@ -131,14 +131,16 @@ Another Java buffer can then reuse that pending connection."
 
 (defun my/eglot-bazel-java--summary (log root changed)
   "Summarize preparation of ROOT from LOG and whether its metadata CHANGED."
-  (let* ((name (file-name-nondirectory (directory-file-name root)))
-         (jars (with-current-buffer log
-                 (save-excursion
-                   (goto-char (point-max))
-                   (when (re-search-backward (concat "^\\([0-9]+ jars\\) for " (regexp-quote name) "$") nil t)
-                     (match-string-no-properties 1))))))
-    (format "Bazel Java: %s ready (%sproject metadata %s)."
-            name (if jars (concat jars "; ") "") (if changed "updated" "unchanged"))))
+  (with-current-buffer log
+    (save-excursion
+      (let ((name (file-name-nondirectory (directory-file-name root))))
+        (goto-char (point-max))
+        (let ((jars (when (re-search-backward (concat "^\\([0-9]+ jars\\) for " (regexp-quote name) "$") nil t)
+                      (match-string-no-properties 1)))
+              (source-failure (re-search-backward "^Warning: Bazel source fetch failed:" nil t)))
+          (format "Bazel Java: %s ready (%sproject metadata %s).%s"
+                  name (if jars (concat jars "; ") "") (if changed "updated" "unchanged")
+                  (if source-failure " Source fetch incomplete; see *Bazel Java preparation*." "")))))))
 
 (defun my/eglot-bazel-java--finished (origin source process _event)
   "Read PROCESS's result and opt SOURCE's project in after successful preparation.
@@ -162,18 +164,20 @@ Start JDT immediately only if ORIGIN still visits SOURCE."
             (error (message "Bazel JDT: %s" (error-message-string err))))
         (message "Bazel Java preparation failed; see %s" (or (buffer-name log) "the preparation log"))))))
 
-(defun my/eglot-bazel-java--command (program source)
-  "Build the argument list for PROGRAM to prepare SOURCE on the checkout host."
+(defun my/eglot-bazel-java--command (program source &optional fetch-sources)
+  "Build the argument list for PROGRAM to prepare SOURCE, optionally FETCH-SOURCES."
   (append (list (file-local-name program) (file-local-name source))
           (when my/java-bazel-program
-            (list "--bazel" my/java-bazel-program))))
+            (list "--bazel" my/java-bazel-program))
+          (when fetch-sources (list "--fetch-sources"))))
 
 ;;;###autoload
-(defun my/java-setup-bazel-project ()
+(defun my/java-setup-bazel-project (&optional fetch-sources)
   "Prepare and open a JDT project for the current Bazel Java source.
+With a prefix argument FETCH-SOURCES, ask Bazel for missing external source JARs.
 Run Bazel in the background and keep its output in `*Bazel Java preparation*'.
 Start or refresh Eglot for this project only after the CLI succeeds."
-  (interactive)
+  (interactive "P")
   (unless (and buffer-file-name (derived-mode-p 'java-mode 'java-ts-mode))
     (user-error "Run this from a Java file buffer"))
   (when (process-live-p my/eglot-bazel-java--process)
@@ -183,7 +187,7 @@ Start or refresh Eglot for this project only after the CLI succeeds."
          (default-directory (file-name-directory source))
          (program (or (executable-find "bazel2eclipse" t)
                       (user-error "bazel2eclipse is not installed on the checkout host")))
-         (command (my/eglot-bazel-java--command program (expand-file-name source)))
+         (command (my/eglot-bazel-java--command program (expand-file-name source) fetch-sources))
          (log (get-buffer-create "*Bazel Java preparation*")))
     (with-current-buffer log
       (let ((inhibit-read-only t)) (erase-buffer))

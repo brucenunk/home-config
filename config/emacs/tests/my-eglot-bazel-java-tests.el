@@ -13,7 +13,10 @@
     (setq my/java-bazel-program "tools/bazel")
     (should (equal (my/eglot-bazel-java--command program source)
                    '("/home/user/bin/bazel2eclipse" "/work/repo/src/main/java/Example.java"
-                     "--bazel" "tools/bazel")))))
+                     "--bazel" "tools/bazel")))
+    (should (equal (my/eglot-bazel-java--command program source t)
+                   '("/home/user/bin/bazel2eclipse" "/work/repo/src/main/java/Example.java"
+                     "--bazel" "tools/bazel" "--fetch-sources")))))
 
 (ert-deftest my/eglot-bazel-java-local-setup ()
   ;; A fake CLI emits the protocol record and echoes the override it received.
@@ -26,7 +29,7 @@
          connected)
     (unwind-protect
         (progn
-          (write-region "#!/bin/sh\nprintf '%s\\n' \"$2\" \"$3\"\nprintf 'ready\\tchanged\\t%s\\n' \"$PWD\"\n"
+          (write-region "#!/bin/sh\nshift\nprintf '%s\\n' \"$@\"\nprintf 'ready\\tchanged\\t%s\\n' \"$PWD\"\n"
                         nil program nil 'silent)
           (set-file-modes program #o700)
           (with-temp-buffer
@@ -36,15 +39,16 @@
                        (lambda (&rest _) (ert-fail "Setup should not display its log")))
                       ((symbol-function 'my/eglot-bazel-java--connect)
                        (lambda (dir changed) (setq connected (list dir changed)))))
-              ;; Wait for the asynchronous sentinel to opt the project in.
-              (my/java-setup-bazel-project)
+              ;; The prefix reaches the CLI without changing asynchronous setup.
+              (let ((current-prefix-arg '(4)))
+                (call-interactively #'my/java-setup-bazel-project))
               (let ((deadline (+ (float-time) 5)))
                 (while (and (not connected) (< (float-time) deadline))
                   (accept-process-output my/eglot-bazel-java--process 0.05)))
               (should (equal connected (list root t)))
               (should (equal my/eglot-bazel-java--roots (list root)))
               (with-current-buffer (process-buffer my/eglot-bazel-java--process)
-                (should (string-prefix-p "--bazel\ntools/bazel\n" (buffer-string)))))))
+                (should (string-prefix-p "--bazel\ntools/bazel\n--fetch-sources\n" (buffer-string)))))))
       (when (process-live-p my/eglot-bazel-java--process)
         (delete-process my/eglot-bazel-java--process))
       (when-let* ((log (get-buffer "*Bazel Java preparation*")))
@@ -87,6 +91,14 @@
     (insert "200 jars for app\n")
     (should (equal (my/eglot-bazel-java--summary (current-buffer) "/work/checkout/app/" t)
                    "Bazel Java: app ready (200 jars; project metadata updated)."))))
+
+(ert-deftest my/eglot-bazel-java-summary-reports-source-fetch-failure ()
+  ;; A failed source batch still leaves the Java project ready.
+  (with-temp-buffer
+    (insert "Warning: Bazel source fetch failed: exit status 1\n2 jars for app\n")
+    (should (equal (my/eglot-bazel-java--summary (current-buffer) "/work/checkout/app/" nil)
+                   (concat "Bazel Java: app ready (2 jars; project metadata unchanged)."
+                           " Source fetch incomplete; see *Bazel Java preparation*.")))))
 
 (ert-deftest my/eglot-bazel-java-project-only-for-prepared-java ()
   "Keep Eglot in the nearest prepared app without changing other project lookups."

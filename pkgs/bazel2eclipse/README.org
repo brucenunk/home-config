@@ -124,11 +124,15 @@ The source path determines where the files go. Starting at the Java file, the to
 
 Bazel may compile against an interface JAR. The tool prefers the corresponding full class JAR when it can find it on disk. If a source JAR is also available, the generated library entry adds a =sourcepath= attribute; otherwise JDT LS can decompile the class from the full JAR.
 
+Pass =--fetch-sources= to run normal preparation and also ask Bazel for missing external source outputs reported by =JavaInfo=. They are requested in one batch after the binary dependencies, and no extra build runs when there are no missing sources to fetch. A failed source batch logs a warning but does not prevent preparation; any available sources are still attached.
+
 ** 4. Open the project in Emacs
 
 The CLI only prepares the files; it does not launch JDT LS. With this repo's Emacs config, open =App.java= and run =M-x my/java-setup-bazel-project=. This runs preparation and starts or refreshes Eglot with =app/= as the project root.
 
-Eglot launches =jdtls -data <cache-directory>=, passing a project-specific cache directory under =${XDG_CACHE_HOME:-$HOME/.cache}/jdtls/bazel/= on the checkout host. It also sends LSP settings that disable Maven and Gradle import so JDT LS uses the generated Eclipse project. The =bazel2eclipse= flags =--target= and =--bazel= are not forwarded to JDT LS.
+Use =C-u M-x my/java-setup-bazel-project= to opt into =--fetch-sources=. Without the prefix, the command attaches only sources that are already on disk.
+
+Eglot launches =jdtls -data <cache-directory>=, passing a project-specific cache directory under =${XDG_CACHE_HOME:-$HOME/.cache}/jdtls/bazel/= on the checkout host. It also sends LSP settings that disable Maven and Gradle import so JDT LS uses the generated Eclipse project. The =bazel2eclipse= flags are not forwarded to JDT LS.
 
 For example, =/work/java-smoke/app/= might use =~/.cache/jdtls/bazel/app-73acfe328387=. The suffix is the first 12 hex characters of the SHA-256 hash of the canonical project path (including the trailing slash), so two worktrees with an =app/= directory get separate indexes.
 

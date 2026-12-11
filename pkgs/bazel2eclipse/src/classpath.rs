@@ -15,6 +15,7 @@ pub(crate) struct Jar {
 struct Output<'a> {
     class: &'a str,
     source: &'a str,
+    source_target: &'a str,
 }
 
 pub(crate) struct Classpath<'a> {
@@ -42,12 +43,20 @@ impl<'a> Classpath<'a> {
                 classpath.compile.push(path);
             } else if let Some(record) = line.strip_prefix("jar\t") {
                 let mut fields = record.split('\t');
-                let (Some(compile), Some(class), Some(source), None) =
-                    (fields.next(), fields.next(), fields.next(), fields.next())
-                else {
+                let (Some(compile), Some(class), Some(source), Some(source_target), None) = (
+                    fields.next(),
+                    fields.next(),
+                    fields.next(),
+                    fields.next(),
+                    fields.next(),
+                ) else {
                     continue;
                 };
-                let output = Some(Output { class, source });
+                let output = Some(Output {
+                    class,
+                    source,
+                    source_target,
+                });
                 classpath
                     .outputs
                     .entry(compile)
@@ -65,6 +74,20 @@ impl<'a> Classpath<'a> {
     /// Match configured paths, not filenames shared by different targets or configurations.
     pub fn contains_compile_path(&self, path: &str) -> bool {
         self.compile.contains(&path)
+    }
+
+    /// Request only missing attachments for full classpath JARs that JDT can use.
+    pub fn missing_source_targets(&self, execroot: &Path) -> BTreeSet<&'a str> {
+        self.compile
+            .iter()
+            .filter_map(|compile| self.outputs.get(compile)?.as_ref())
+            .filter(|output| {
+                !output.source_target.is_empty()
+                    && artifact(execroot, output.class).is_ok_and(|path| path.is_file())
+                    && artifact(execroot, output.source).is_ok_and(|path| !path.is_file())
+            })
+            .map(|output| output.source_target)
+            .collect()
     }
 
     /// Verify that the JARs exist and deduplicate them without changing compile order.
@@ -130,7 +153,7 @@ mod tests {
             fs::write(root.join(file), "").unwrap();
         }
         // A dependency with no full JAR still contributes its interface JAR.
-        let graph = "owner\njar\tapi-interface.jar\tapi.jar\tapi-sources.jar\n\
+        let graph = "owner\njar\tapi-interface.jar\tapi.jar\tapi-sources.jar\t//:api-sources.jar\n\
                      compile\tapi-interface.jar\ncompile\tonly-interface.jar\ncompile\tapi-interface.jar";
         let jars = Classpath::parse(graph)
             .unwrap()
@@ -162,8 +185,8 @@ mod tests {
             fs::write(root.join(file), "").unwrap();
         }
         // Different configured targets can map the same interface JAR differently.
-        let graph = "owner\njar\tapi-interface.jar\tfirst.jar\t\n\
-                     jar\tapi-interface.jar\tsecond.jar\t\ncompile\tapi-interface.jar";
+        let graph = "owner\njar\tapi-interface.jar\tfirst.jar\t\t\n\
+                     jar\tapi-interface.jar\tsecond.jar\t\t\ncompile\tapi-interface.jar";
         let jars = Classpath::parse(graph)
             .unwrap()
             .materialized(&root)
@@ -175,6 +198,35 @@ mod tests {
                 source: None
             }]
         );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn requests_missing_source_outputs_once_and_only_for_classpath_jars() {
+        let root = test_directory("missing-sources");
+        // Two binaries share one missing attachment; another source is already present.
+        for file in [
+            "api.jar",
+            "variant.jar",
+            "cached.jar",
+            "cached-src.jar",
+            "unused.jar",
+        ] {
+            fs::write(root.join(file), "").unwrap();
+        }
+        let graph = "owner\ncompile\tapi.jar\ncompile\tvariant.jar\ncompile\tcached.jar\n\
+                     jar\tapi.jar\tapi.jar\tapi-src.jar\t@@maven//:api-src.jar\n\
+                     jar\tvariant.jar\tvariant.jar\tapi-src.jar\t@@maven//:api-src.jar\n\
+                     jar\tcached.jar\tcached.jar\tcached-src.jar\t//:cached-src.jar\n\
+                     jar\tunused.jar\tunused.jar\tunused-src.jar\t//:unused-src.jar";
+        let classpath = Classpath::parse(graph).unwrap();
+
+        assert_eq!(
+            classpath.missing_source_targets(&root),
+            ["@@maven//:api-src.jar"].into()
+        );
+        fs::write(root.join("api-src.jar"), "").unwrap();
+        assert!(classpath.missing_source_targets(&root).is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 }

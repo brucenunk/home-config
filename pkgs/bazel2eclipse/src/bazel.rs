@@ -39,7 +39,12 @@ impl<'a> Bazel<'a> {
     }
 
     /// Resolve the owner (unless explicitly supplied) and return its on-disk compile classpath.
-    pub fn prepare(&self, source: &Path, target: Option<&str>) -> Result<Vec<Jar>> {
+    pub fn prepare(
+        &self,
+        source: &Path,
+        target: Option<&str>,
+        fetch_sources: bool,
+    ) -> Result<Vec<Jar>> {
         let target = match target {
             Some(label) if local_label(label) => label.to_owned(),
             Some(_) => return Err("Expected an explicit target label //package:target".into()),
@@ -47,11 +52,15 @@ impl<'a> Bazel<'a> {
         };
 
         eprintln!("Reading the Bazel classpath for {target}");
-        let graph = self.query_classpath(&target)?;
+        let graph = self.query_classpath(&target, fetch_sources)?;
         let classpath = Classpath::parse(&graph)
             .ok_or_else(|| format!("{target} did not expose a Java compile classpath"))?;
         self.materialize_dependencies(&target, &classpath)?;
-        classpath.materialized(&self.execution_root()?)
+        let execroot = self.execution_root()?;
+        if fetch_sources && let Err(error) = self.materialize_sources(&classpath, &execroot) {
+            eprintln!("Warning: Bazel source fetch failed: {error}");
+        }
+        classpath.materialized(&execroot)
     }
 
     /// Start each invocation at the checkout root, regardless of the source directory.
@@ -89,10 +98,14 @@ impl<'a> Bazel<'a> {
     }
 
     /// Read the target's compile order and the configured graph's JAR mappings.
-    fn query_classpath(&self, target: &str) -> Result<String> {
+    fn query_classpath(&self, target: &str, fetch_sources: bool) -> Result<String> {
         // cquery sees the configured graph (including select()). Query the
         // closure to map interface JARs back to their producing Java outputs.
         let expression = include_str!("classpath.star")
+            .replace(
+                "__FETCH_SOURCES__",
+                if fetch_sources { "True" } else { "False" },
+            )
             .replace("__OWNER__", &format!("{target:?}"))
             .replace(
                 "__CANONICAL_OWNER__",
@@ -137,6 +150,29 @@ impl<'a> Bazel<'a> {
             .status()?;
         if !status.success() {
             return Err(format!("Bazel dependency build failed ({status})").into());
+        }
+        Ok(())
+    }
+
+    /// Fetch just the missing source outputs, keeping successful attachments on partial failure.
+    fn materialize_sources(&self, classpath: &Classpath<'_>, execroot: &Path) -> Result<()> {
+        let targets = classpath.missing_source_targets(execroot);
+        if targets.is_empty() {
+            return Ok(());
+        }
+        eprintln!("Materializing {} Java source JARs", targets.len());
+        let status = self
+            .command()
+            .args([
+                "build",
+                "--noshow_progress",
+                "--remote_download_outputs=all",
+                "--keep_going",
+            ])
+            .args(targets)
+            .status()?;
+        if !status.success() {
+            return Err(format!("Bazel source build failed ({status})").into());
         }
         Ok(())
     }
@@ -213,6 +249,7 @@ fn labels(output: &str) -> BTreeSet<String> {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::os::unix::fs::PermissionsExt;
 
     use super::*;
     use crate::test_directory;
@@ -234,6 +271,70 @@ mod tests {
             selected,
             ["//app:lib".into(), "//app:templates".into()].into()
         );
+    }
+
+    #[test]
+    fn fetches_missing_sources_in_one_optional_best_effort_build() {
+        // Model a dependency build that doesn't fetch sources, and a partially failing source batch.
+        let root = test_directory("fetch-sources");
+        let wrapper = root.join("bazel");
+        fs::write(root.join("MODULE.bazel"), "").unwrap();
+        fs::write(root.join("reject-second-source"), "").unwrap();
+        fs::write(
+            &wrapper,
+            r#"#!/bin/sh
+case "$1:$2" in
+    cquery:deps*)
+        printf 'owner\ncompile\ta.jar\ncompile\tb.jar\n'
+        printf 'jar\ta.jar\ta.jar\ta-src.jar\t@@maven//:a-src.jar\n'
+        printf 'jar\tb.jar\tb.jar\tb-src.jar\t@@maven//:b-src.jar\n'
+        ;;
+    cquery:*) printf '//:lib\n' ;;
+    info:execution_root) pwd ;;
+    build:*)
+        printf '%s\n' "$*" >>build.log
+        for arg do
+            case "$arg" in
+                //:lib) touch a.jar b.jar ;;
+                @@maven//:a-src.jar) touch a-src.jar ;;
+                @@maven//:b-src.jar)
+                    test ! -f reject-second-source || exit 1
+                    touch b-src.jar ;;
+            esac
+        done
+        ;;
+    *) exit 1 ;;
+esac
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+        let bazel = Bazel::new(&root, &wrapper).unwrap();
+        let source = root.join("App.java");
+
+        // Default setup avoids the source build. Opt-in keeps a partial success and retries only
+        // the missing artifact next time. Once both are on disk, it skips the extra build again.
+        let default = bazel.prepare(&source, Some("//:app"), false).unwrap();
+        let partial = bazel.prepare(&source, Some("//:app"), true).unwrap();
+        fs::remove_file(root.join("reject-second-source")).unwrap();
+        let complete = bazel.prepare(&source, Some("//:app"), true).unwrap();
+        let cached = bazel.prepare(&source, Some("//:app"), true).unwrap();
+
+        assert!(default.iter().all(|jar| jar.source.is_none()));
+        assert_eq!(partial[0].source, Some(root.join("a-src.jar")));
+        assert_eq!(partial[1].source, None);
+        assert_eq!(complete[1].source, Some(root.join("b-src.jar")));
+        assert_eq!(cached, complete);
+        let log = fs::read_to_string(root.join("build.log")).unwrap();
+        let sources: Vec<_> = log
+            .lines()
+            .filter(|line| line.contains("--keep_going"))
+            .collect();
+        assert_eq!(sources.len(), 2);
+        assert!(sources[0].ends_with("@@maven//:a-src.jar @@maven//:b-src.jar"));
+        assert!(!sources[1].contains("a-src.jar"));
+        assert!(sources[1].ends_with("@@maven//:b-src.jar"));
+        fs::remove_dir_all(root).unwrap();
     }
 
     /// Only use a workspace-local wrapper when the caller explicitly asks for it.
