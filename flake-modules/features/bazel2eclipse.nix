@@ -14,6 +14,7 @@
       programs.git.ignores = [
         ".classpath"
         ".project"
+        ".settings/"
       ];
     };
 }

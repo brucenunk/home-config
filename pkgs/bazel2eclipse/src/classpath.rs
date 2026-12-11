@@ -62,6 +62,11 @@ impl<'a> Classpath<'a> {
         found_owner.then_some(classpath)
     }
 
+    /// Match configured paths, not filenames shared by different targets or configurations.
+    pub fn contains_compile_path(&self, path: &str) -> bool {
+        self.compile.contains(&path)
+    }
+
     /// Verify that the JARs exist and deduplicate them without changing compile order.
     pub fn materialized(&self, execroot: &Path) -> Result<Vec<Jar>> {
         let mut seen = BTreeSet::new();

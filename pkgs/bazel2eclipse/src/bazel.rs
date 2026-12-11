@@ -8,7 +8,11 @@ use crate::classpath::{Classpath, Jar};
 use crate::workspace::path_text;
 use crate::{Result, capture};
 
-const JAVA_DEPS: &str = r#"str(target.label) if [k for k in (providers(target) or {}) if k == "JavaInfo" or k.endswith("%JavaInfo")] else """#;
+const DEPENDENCY_OUTPUTS: &str = r#"
+str(target.label)
+if [k for k in (providers(target) or {}) if k == "JavaInfo" or k.endswith("%JavaInfo")]
+else "\n".join(["output\t" + str(target.label) + "\t" + f.path for f in target.files.to_list()])
+"#;
 
 pub(crate) struct Bazel<'a> {
     root: &'a Path,
@@ -46,7 +50,7 @@ impl<'a> Bazel<'a> {
         let graph = self.query_classpath(&target)?;
         let classpath = Classpath::parse(&graph)
             .ok_or_else(|| format!("{target} did not expose a Java compile classpath"))?;
-        self.materialize_dependencies(&target)?;
+        self.materialize_dependencies(&target, &classpath)?;
         classpath.materialized(&self.execution_root()?)
     }
 
@@ -104,16 +108,16 @@ impl<'a> Bazel<'a> {
     }
 
     /// Make the selected target's Java dependencies available locally without building the target.
-    fn materialize_dependencies(&self, target: &str) -> Result<()> {
-        // Build the Java deps and exports, not the owning target. JDT reads the JARs from
-        // disk, so a remote cache hit must download the corresponding outputs.
-        let direct = labels(&capture(self.command().args([
+    fn materialize_dependencies(&self, target: &str, classpath: &Classpath<'_>) -> Result<()> {
+        // Include generated JARs supplied by non-Java rules, but not unrelated resources.
+        let outputs = capture(self.command().args([
             "cquery",
             &format!("labels(deps, {target:?}) + labels(exports, {target:?})"),
             "--noshow_progress",
             "--output=starlark",
-            &format!("--starlark:expr={JAVA_DEPS}"),
-        ]))?);
+            &format!("--starlark:expr=({DEPENDENCY_OUTPUTS})"),
+        ]))?;
+        let direct = dependency_labels(&outputs, classpath);
         if direct.is_empty() {
             return Ok(());
         }
@@ -121,6 +125,7 @@ impl<'a> Bazel<'a> {
             "Materializing {} direct Java dependencies without building {target}",
             direct.len()
         );
+        // JDT reads from disk, so even a remote cache hit must fetch the outputs.
         let status = self
             .command()
             .args([
@@ -149,6 +154,21 @@ impl<'a> Bazel<'a> {
             .map(PathBuf::from)
             .ok_or_else(|| "Missing Bazel execution root".into())
     }
+}
+
+/// Keep Java dependencies and non-Java targets that supply a compile-classpath file.
+fn dependency_labels(output: &str, classpath: &Classpath<'_>) -> BTreeSet<String> {
+    let mut direct = labels(output);
+    for line in output.lines() {
+        if let Some((label, path)) = line
+            .strip_prefix("output\t")
+            .and_then(|r| r.split_once('\t'))
+            && classpath.contains_compile_path(path)
+        {
+            direct.extend(labels(label));
+        }
+    }
+    direct
 }
 
 /// Turn the file into a Bazel label relative to the nearest BUILD package.
@@ -196,6 +216,25 @@ mod tests {
 
     use super::*;
     use crate::test_directory;
+
+    #[test]
+    fn selects_non_java_dependencies_by_configured_output_path() {
+        // The owner compiles against a Java library and a generated JAR, but not a runtime resource.
+        let graph = "owner\ncompile\tbazel-out/target/bin/lib-ijar.jar\n\
+                     compile\tbazel-out/target/bin/templates.jar";
+        let deps = "@@//app:lib\n\
+                    output\t@@//app:templates\tbazel-out/target/bin/templates.jar\n\
+                    output\t@@//app:templates\tbazel-out/target/bin/templates-index\n\
+                    output\t//app:tool\tbazel-out/exec/bin/templates.jar\n\
+                    output\t//app:resources\tbazel-out/target/bin/resources.jar";
+
+        let selected = dependency_labels(deps, &Classpath::parse(graph).unwrap());
+
+        assert_eq!(
+            selected,
+            ["//app:lib".into(), "//app:templates".into()].into()
+        );
+    }
 
     /// Only use a workspace-local wrapper when the caller explicitly asks for it.
     #[test]

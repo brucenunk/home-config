@@ -140,7 +140,8 @@ Once JDT LS has imported the project, put point on =Lib= and use =M-.= to jump t
 - Automatic target selection looks for a unique direct, non-test-only =java_library= or =java_binary= in the source's Bazel package. If there is no match or more than one, pass =--target //package:target=.
 - Bazel commands run from the checkout root. Use =--bazel tools/bazel= for a checkout-relative wrapper, or pass an executable name or an absolute path. In Emacs, set =my/java-bazel-program= for the same override.
 - Rerun preparation when the classpath changes or after cleaning Bazel outputs. The generated JAR paths are specific to the current checkout host and Bazel output base.
-- The tool refuses to overwrite tracked metadata, symlinks, or files it did not generate. The Home Manager module adds global Git ignores for =.project= and =.classpath=. If you install only the CLI, add them to the checkout's local Git exclude file.
+- Direct dependencies that generate classpath JARs are built even if they aren't Java rules (for example, a =genrule= that compiles templates into a JAR).
+- The tool refuses to overwrite tracked metadata, symlinks, or files it did not generate. The Home Manager module adds global Git ignores for =.project=, =.classpath=, and Eclipse's =.settings/= directory. If you install only the CLI, add them to the checkout's local Git exclude file.
 
 * Development
 
