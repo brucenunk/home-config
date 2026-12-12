@@ -18,6 +18,9 @@ window#waybar {
 }
 
 #clock,
+#cpu,
+#memory,
+#temperature,
 #pulseaudio,
 #network,
 #battery,

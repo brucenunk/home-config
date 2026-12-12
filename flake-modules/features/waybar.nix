@@ -11,14 +11,23 @@ in
     doric-waybar-themes = doricWaybarThemes;
 
     waybar =
-      { pkgs, ... }:
-
+      { config, lib, pkgs, ... }:
+      let
+        inherit (config.brucenunk.homeManager.waybar) temperatureHwmonName;
+        showTemperature = temperatureHwmonName != null;
+      in
       {
         imports = [ doricWaybarThemes ];
 
-        home.packages = [ pkgs.util-linux ];
+        options.brucenunk.homeManager.waybar.temperatureHwmonName = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "Hwmon device whose temp1_input reports CPU package temperature.";
+        };
 
-        programs.waybar = {
+        config.home.packages = [ pkgs.util-linux ];
+
+        config.programs.waybar = {
           enable = true;
 
           settings = [
@@ -29,15 +38,19 @@ in
               spacing = 8;
               reload_style_on_change = true;
 
+              modules-center = [ "clock" ];
+
               modules-right = [
-                "pulseaudio"
-                "custom/separator"
                 "network"
+                "custom/separator"
+                "cpu"
+                "memory"
+              ] ++ lib.optional showTemperature "temperature" ++ [
+                "custom/separator"
+                "pulseaudio"
                 "custom/separator"
                 "battery"
                 "tray"
-                "custom/separator"
-                "clock"
               ];
 
               "custom/separator" = {
@@ -48,6 +61,25 @@ in
               clock = {
                 format = "{:%a %d %b  %H:%M}";
                 tooltip-format = "<big>{:%B %Y}</big>\n<tt><small>{calendar}</small></tt>";
+              };
+
+              cpu = {
+                format = "CPU {usage}%";
+                interval = 2;
+              };
+
+              memory = {
+                format = "RAM {percentage}%";
+                interval = 5;
+                tooltip-format = "RAM: {used:.1f} / {total:.1f} GiB\nSwap: {swapUsed:.1f} / {swapTotal:.1f} GiB";
+              };
+
+              temperature = lib.mkIf showTemperature {
+                hwmon-name = temperatureHwmonName;
+                input-filename = "temp1_input";
+                format = "{temperatureC}°C";
+                interval = 5;
+                tooltip-format = "CPU package: {temperatureC}°C";
               };
 
               pulseaudio = {
@@ -86,7 +118,7 @@ in
           ];
         };
 
-        xdg.configFile = {
+        config.xdg.configFile = {
           "waybar/style.css".source = ../../config/waybar/style.css;
           "waybar/doric-waybar" = {
             source = ../../config/waybar/doric-waybar;

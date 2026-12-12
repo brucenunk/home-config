@@ -92,6 +92,8 @@ in
           settingsDefaults = ../config/pi/settings-wampa.json;
         };
 
+        brucenunk.homeManager.waybar.temperatureHwmonName = "coretemp";
+
         programs.git.settings.user.email = "bruce.nunk@gmail.com";
       }
     ];
