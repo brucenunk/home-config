@@ -1088,8 +1088,13 @@ Do not remember local checkouts under =~/worktrees/=. Project commands still wor
               ("p" . my/project-switch-in-frame)
               ("t" . ghostel-project))
   :config
-  (add-to-list 'project-list-exclude
-               (concat "\\`" (regexp-quote (expand-file-name "~/worktrees/"))))
+  (defun my/project-local-worktree-p (project)
+    "Return non-nil if PROJECT is a local checkout under ~/worktrees/."
+    (let ((root (project-root project)))
+      (and (not (file-remote-p root))
+           (string-prefix-p (expand-file-name "~/worktrees/")
+                            (expand-file-name root)))))
+  (add-to-list 'project-list-exclude #'my/project-local-worktree-p)
   (add-to-list 'project-switch-commands '(ghostel-project "Ghostel" ?t) t)
   (add-to-list 'project-switch-commands '(my/project-worktree-create "Create worktree" ?w) t))
 #+end_src
