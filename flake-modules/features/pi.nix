@@ -6,6 +6,7 @@
 }:
 
 let
+  modelCatalog = import ../../config/pi/model-catalog.nix;
   piAcpPackage = import ../../pkgs/pi-acp.nix;
 
   modelsOption = lib.mkOption {
@@ -222,7 +223,14 @@ let
     };
 in
 {
-  flake.lib.pi = { inherit modelsOption projectModels thinkingLevels; };
+  flake.lib.pi = {
+    inherit
+      modelCatalog
+      modelsOption
+      projectModels
+      thinkingLevels
+      ;
+  };
 
   perSystem =
     {
@@ -232,6 +240,7 @@ in
     }:
     let
       wampaRelayModels = import ../../config/pi/wampa-relay-models.nix {
+        inherit modelCatalog;
         bedrockBaseUrl = "http://127.0.0.1:18766/bedrock";
         openAIBaseUrl = "http://127.0.0.1:18765/openai/v1";
       };

@@ -15,6 +15,7 @@ let
   };
 
   piModels = import ../config/pi/wampa-relay-models.nix {
+    inherit (config.flake.lib.pi) modelCatalog;
     bedrockBaseUrl = "http://127.0.0.1:18766/bedrock";
     openAIBaseUrl = "http://127.0.0.1:18765/openai/v1";
   };
