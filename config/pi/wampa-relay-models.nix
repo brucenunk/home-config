@@ -19,13 +19,13 @@
             input = 0;
             output = 0;
           };
-          id = "gpt-6.2-astra";
+          id = "gpt-6.3-astra";
           input = [
             "text"
             "image"
           ];
           maxTokens = 128000;
-          name = "GPT-6.2 Astra";
+          name = "GPT-6.3 Astra";
           reasoning = true;
           thinkingLevelMap = {
             off = null;
