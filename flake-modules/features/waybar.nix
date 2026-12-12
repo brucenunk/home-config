@@ -77,6 +77,7 @@ in
               temperature = lib.mkIf showTemperature {
                 hwmon-name = temperatureHwmonName;
                 input-filename = "temp1_input";
+                critical-threshold = 95;
                 format = "{temperatureC}°C";
                 interval = 5;
                 tooltip-format = "CPU package: {temperatureC}°C";

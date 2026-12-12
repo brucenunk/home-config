@@ -55,7 +55,8 @@ window#waybar {
   color: @warning;
 }
 
-#battery.critical {
+#battery.critical,
+#temperature.critical {
   background: @error;
   color: @background;
 }
