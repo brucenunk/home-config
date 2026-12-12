@@ -843,17 +843,20 @@
                     ((symbol-function 'window-total-width) (lambda (&rest _) 140)))
             (let ((rendered (format-mode-line (default-value 'mode-line-format)
                                              nil nil (current-buffer))))
-              (should (string-match-p (regexp-quote "100%-literal") rendered))
-              (should (string-match-p (regexp-quote "Running%b") rendered))
+              ;; Keep the full active text, but only the divider when inactive.
               (if active
                   (progn
+                    (should (string-match-p (regexp-quote "100%-literal") rendered))
+                    (should (string-match-p (regexp-quote "Running%b") rendered))
                     (should (string-match-p "7:07 pm" rendered))
                     (should-not (string-match-p "  ·  7:07 pm" rendered))
                     (should (string-match-p (regexp-quote "100%-literal  ·  Mode%b")
                                             rendered))
                     (should (string-match-p (regexp-quote "  ·  Git:topic%b") rendered)))
-                (should-not (string-match-p "Git:" rendered))
-                (should-not (string-match-p "7:07 pm" rendered))))))))))
+                ;; A plain space reserves font height before the alignment spacer.
+                (should (string-blank-p rendered))
+                (should (string-prefix-p " " rendered))
+                (should-not (get-text-property 0 'display rendered))))))))))
 
 (ert-deftest my/ui-modeline-branch-uses-available-width-and-keeps-vc-styling ()
   (skip-unless (not (string-empty-p (format-mode-line "probe"))))

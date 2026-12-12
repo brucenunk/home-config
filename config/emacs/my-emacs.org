@@ -363,7 +363,7 @@ Retain Doric’s native selection colour rather than substituting a separate pal
 
 *** Mode line
 
-Show buffer status and context alongside native version-control, diagnostic, process and clock information. Show the local Git repository even in non-file buffers with a project directory. Keep redisplay free of subprocess queries.
+In the active window, show buffer status and context alongside native version-control, diagnostic, process and clock information. Inactive windows keep the subtle divider but show no text. Show the local Git repository even in non-file buffers with a project directory. Keep redisplay free of subprocess queries.
 
 #+begin_src emacs-lisp
 ;; Inspired by Prot's custom mode line.  Keep the native VC, Flymake, and
@@ -376,10 +376,13 @@ Show buffer status and context alongside native version-control, diagnostic, pro
 (add-hook 'post-command-hook #'my/modeline-repository-refresh)
 (setq-default
  mode-line-format
- '("%e" " "
-   (:eval (my/modeline-status))
-   " " (:eval (my/modeline-buffer-name))
-   (:eval (my/modeline-context))
+ '((:eval (if (mode-line-window-selected-p)
+              '("%e" " "
+                (:eval (my/modeline-status))
+                " " (:eval (my/modeline-buffer-name))
+                (:eval (my/modeline-context)))
+            ;; A plain space keeps the font height; the alignment spacer doesn't.
+            " "))
    mode-line-format-right-align
    (:eval (my/modeline-info))))
 
