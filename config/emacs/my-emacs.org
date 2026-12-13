@@ -1302,7 +1302,7 @@ From a production Java file under =src/main/java=, run =M-x my/java-setup-bazel-
 
 By default, setup attaches source JARs only if they're already on disk. Use =C-u M-x my/java-setup-bazel-project= to also fetch missing sources that Bazel declares for external dependencies on the classpath. This runs after the normal dependency build and skips the source build if nothing is missing. A source fetch failure is reported but does not prevent Eglot from starting.
 
-On success, =bazel2eclipse= writes =.project= and =.classpath= beside the application's =src/= directory. JDT LS imports that Eclipse project, not the Maven or Gradle project, and uses a separate per-checkout cache under =${XDG_CACHE_HOME:-$HOME/.cache}/jdtls/bazel/=. The tool refuses to replace tracked files, symlinks, or metadata it doesn't own. If an earlier version's =.project= lost its ownership marker when JDT LS rewrote it, inspect and move it aside before rerunning setup. The =bazel2eclipse= Home Manager module adds =.project=, =.classpath=, and Eclipse's =.settings/= directory to the checkout host's global Git ignores. If you install only the CLI, add them to the checkout's local exclude file instead.
+On success, =bazel2eclipse= writes =.project= and =.classpath= beside the application's =src/= directory. JDT LS imports that Eclipse project, not the Maven or Gradle project, and uses a separate per-checkout cache under =${XDG_CACHE_HOME:-$HOME/.cache}/jdtls/bazel/=. The tool refuses to replace tracked files, symlinks, or metadata it doesn't own. If an earlier version's =.project= lost its ownership marker when JDT LS rewrote it, inspect and move it aside before rerunning setup. The =bazel2eclipse= Home Manager module adds =.project=, =.classpath=, =.factorypath=, and Eclipse's =.settings/= directory to the checkout host's global Git ignores. If you install only the CLI, add them to the checkout's local exclude file instead.
 
 Rerun setup when the Bazel classpath changes. Eglot restarts if the generated metadata changed. Visiting a file never runs Bazel; only projects explicitly prepared in the current Emacs session can reconnect automatically.
 
@@ -1607,13 +1607,15 @@ Use RPC by default, with SSH connection sharing available to SSH methods. Respec
 
 *** TRAMP over RPC
 
-RPC is an alternative TRAMP transport backed by a server binary on the remote machine. Nix supplies release binaries; managed host/user profiles use their preinstalled binary, while other connections may deploy one automatically. Disable source/Cargo build fallbacks and independent direnv import. =my/tramp-rpc-load-managed-servers= reads Home Manager’s inventory, and =my/tramp-rpc-configure-managed-servers= prevents deployment to those managed profiles. Disable RPC’s Magit optimisation explicitly, not just through its option.
+RPC is an alternative TRAMP transport backed by a server binary on the remote machine. Nix supplies release binaries; managed host/user profiles use their preinstalled binary, while other connections may deploy one automatically. Allow up to 180 seconds per synchronous RPC call so Git can refresh large, infrequently used worktrees. Disable source/Cargo build fallbacks and independent direnv import. =my/tramp-rpc-load-managed-servers= reads Home Manager’s inventory, and =my/tramp-rpc-configure-managed-servers= prevents deployment to those managed profiles. Disable RPC’s Magit optimisation explicitly, not just through its option.
 
 #+begin_src emacs-lisp
 (use-package tramp-rpc
   :ensure nil
   :after tramp
   :demand t
+  :custom
+  (tramp-rpc-call-timeout 180)
   :init
   (my/tramp-rpc-load-managed-servers)
   ;; RPC's direnv loader is independent of envrc and shell direnv enablement.

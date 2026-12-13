@@ -41,6 +41,7 @@
                           (file-remote-p "/rpc:user@example.invalid:/repo/" 'method)))
   (should (assoc "rpc" tramp-methods))
   (should (equal tramp-default-method "rpc"))
+  (should (= tramp-rpc-call-timeout 180))
   (should-not tramp-rpc-use-direnv)
   (should-not tramp-rpc-magit-optimize)
   (should tramp-rpc-deploy-auto-deploy)

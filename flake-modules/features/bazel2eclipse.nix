@@ -13,6 +13,7 @@
       home.packages = [ (pkgs.callPackage ../../pkgs/bazel2eclipse { }) ];
       programs.git.ignores = [
         ".classpath"
+        ".factorypath"
         ".project"
         ".settings/"
       ];
