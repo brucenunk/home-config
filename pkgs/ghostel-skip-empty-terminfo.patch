@@ -1,0 +1,15 @@
+diff --git a/etc/shell/remote/install.sh b/etc/shell/remote/install.sh
+--- a/etc/shell/remote/install.sh
++++ b/etc/shell/remote/install.sh
+@@ -13,6 +13,9 @@
+ for d in "$dir"/etc/terminfo/*/; do
+     sub=$(basename "$d")
+-    mkdir -p "$HOME/.terminfo/$sub"
+-    cp "$d"* "$HOME/.terminfo/$sub/"
++    for entry in "$d"*; do
++        [ -f "$entry" ] || continue
++        mkdir -p "$HOME/.terminfo/$sub"
++        cp "$entry" "$HOME/.terminfo/$sub/"
++    done
+ done
+ echo "ghostel: installed xterm-ghostty terminfo into ~/.terminfo"

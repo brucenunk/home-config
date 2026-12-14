@@ -43,6 +43,8 @@ let
   '';
 in
 ghostel.overrideAttrs (old: {
+  patches = (old.patches or [ ]) ++ [ ./ghostel-skip-empty-terminfo.patch ];
+
   # The loader looks for the native module and version sidecar in the
   # installed package's resource root. Leave the MELPA recipe unchanged.
   postInstall = (old.postInstall or "") + ''
