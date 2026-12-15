@@ -20,7 +20,7 @@
     (setq default-directory directory)
     (should (eq 0 (apply #'process-file "git" nil t nil args)))))
 
-(defun my/mode-selection-test--select (name contents)
+(defun my/mode-selection-test--select (name contents &optional language)
   "Select the configured mode for NAME containing CONTENTS without any LSP."
   (with-temp-buffer
     (insert contents)
@@ -35,14 +35,14 @@
     (should (equal (buffer-string) contents))
     (should-not (buffer-modified-p))
     (when (string-suffix-p "-ts-mode" (symbol-name major-mode))
-      (should (treesit-parser-list)))
+      (should (treesit-parser-list nil language)))
     major-mode))
 
 (ert-deftest my/mode-selection-curated-remaps ()
   (should (equal treesit-enabled-modes
-                 '(bash-ts-mode java-ts-mode js-ts-mode json-ts-mode
-                   python-ts-mode rust-ts-mode tsx-ts-mode typescript-ts-mode
-                   yaml-ts-mode)))
+                 '(bash-ts-mode dockerfile-ts-mode go-ts-mode java-ts-mode
+                   js-ts-mode json-ts-mode python-ts-mode rust-ts-mode
+                   tsx-ts-mode typescript-ts-mode yaml-ts-mode)))
   (dolist (pair '((sh-mode . bash-ts-mode)
                   (java-mode . java-ts-mode)
                   (javascript-mode . js-ts-mode)
@@ -89,6 +89,24 @@
     (ert-info ((car case))
       (should (eq (my/mode-selection-test--select (nth 0 case) (nth 2 case))
                   (nth 1 case))))))
+
+(ert-deftest my/mode-selection-file-local-hints ()
+  ;; Extensionless files must get their mode from the hint, not the filename.
+  (dolist (case '(("example" "//" go go-ts-mode go)
+                  ("example" "#" nix nix-ts-mode nix)
+                  ("example" "#" dockerfile dockerfile-ts-mode dockerfile)
+                  ("example" "#" starlark my/starlark-ts-mode starlark)
+                  ;; A Starlark hint must not override known Bazel filenames.
+                  ("script.star" "#" starlark my/starlark-ts-mode starlark)
+                  ("rules.bzl" "#" starlark bazel-starlark-ts-mode starlark)
+                  ("BUILD.bazel" "#" starlark bazel-build-ts-mode starlark)
+                  ("MODULE.bazel" "#" starlark bazel-module-ts-mode starlark)
+                  ("WORKSPACE.bazel" "#" starlark bazel-workspace-mode nil)))
+    (pcase-let ((`(,name ,comment ,hint ,mode ,language) case))
+      (ert-info ((format "%s with mode hint %s" name hint))
+        (should (eq mode (my/mode-selection-test--select
+                          name (format "%s -*- mode: %s -*-\n" comment hint)
+                          language)))))))
 
 (ert-deftest my/mode-selection-protobuf ()
   (with-temp-buffer

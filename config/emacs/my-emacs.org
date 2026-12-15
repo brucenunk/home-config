@@ -1180,17 +1180,16 @@ Implementation: [[file:my-lisp/my-languages.el][my-languages.el]].
 
 **** Tree-sitter mode selection
 
-Nix installs a curated grammar set. Use the Custom setter to enable built-in Tree-sitter modes and their remaps; Go and Nix have explicit associations below. Keep this policy aligned with the grammar list in the Emacs Nix feature.
+Nix installs a curated grammar set. Use the Custom setter to enable built-in Tree-sitter modes and their remaps so file-local mode hints work too. Go and Nix have explicit filename associations below; Nix also has a separate remap because its Tree-sitter mode is not built in. Keep this policy aligned with the grammar list in the Emacs Nix feature.
 
 #+begin_src emacs-lisp
 (use-package treesit
   :ensure nil
   :custom
   ;; Use the Custom setter: it installs the corresponding mode remaps.
-  ;; Go and Nix retain their explicit associations below.  Markdown is separate.
-  (treesit-enabled-modes '(bash-ts-mode java-ts-mode js-ts-mode json-ts-mode
-                          python-ts-mode rust-ts-mode tsx-ts-mode typescript-ts-mode
-                          yaml-ts-mode)))
+  (treesit-enabled-modes '(bash-ts-mode dockerfile-ts-mode go-ts-mode java-ts-mode
+                          js-ts-mode json-ts-mode python-ts-mode rust-ts-mode
+                          tsx-ts-mode typescript-ts-mode yaml-ts-mode)))
 #+end_src
 
 **** Language support
@@ -1342,7 +1341,9 @@ Open =.nix= files in tree-sitter Nix mode, using the grammar supplied by Nix. La
 #+begin_src emacs-lisp
 (use-package nix-ts-mode
   :ensure nil
-  :mode "\\.nix\\'")
+  :mode "\\.nix\\'"
+  :init
+  (add-to-list 'major-mode-remap-alist '(nix-mode . nix-ts-mode)))
 #+end_src
 
 ***** Protocol Buffers
@@ -1437,6 +1438,8 @@ Enable Flymake in Emacs Lisp buffers for in-editor diagnostics. Eglot manages di
 
 Use Tree-sitter for =BUILD=, =BUILD.bazel=, =MODULE.bazel=, =.bzl= and =.star= files. Nix supplies the Starlark grammar. Keep bazel.el for Bazel commands and other file types, and run Buildifier before saving Bazel files in both sets of modes. Skip formatting on save for =.star= files, which may be non-Bazel Starlark.
 
+A file-local =mode: starlark= hint keeps the usual mode for recognized Bazel filenames. For =.star= or unrecognized filenames, the hint selects standalone Tree-sitter Starlark instead.
+
 Without Eglot, =M-.= on a quoted label in a Bazel buffer uses bazel.el's label resolver. This does not resolve Starlark symbols at call sites. When Eglot manages the buffer, its xref backend takes precedence.
 
 Eglot starts Starpls for =BUILD=, =BUILD.bazel=, =MODULE.bazel=, =WORKSPACE= and =.bzl= files when =starpls= is available on the checkout host. Visiting a =.star= file does not start a server; use =M-x eglot= to start Starpls manually. A downstream configuration can associate other Starlark buffers with =my/starlark-ts-mode= through =auto-mode-alist= and register a separate server for that mode in =eglot-server-programs= with the =starlark= language ID. This preserves Tree-sitter highlighting without inheriting Bazel formatting or sharing Bazel's Eglot session.
@@ -1453,6 +1456,7 @@ The trusted local-variable value below permits the specific Bazelisk manifest-re
   (bazel-buildifier-before-save t))
 
 (autoload 'my/starlark-fence-mode "my-starlark-ts-mode" nil t)
+(autoload 'my/starlark-hinted-mode "my-starlark-ts-mode" nil t)
 (autoload 'my/starlark-ts-mode "my-starlark-ts-mode" nil t)
 
 (with-eval-after-load 'markdown-mode
@@ -1463,11 +1467,12 @@ The trusted local-variable value below permits the specific Bazelisk manifest-re
   :mode ("\\.star\\'" . bazel-starlark-ts-mode)
   :commands (bazel-build-ts-mode bazel-module-ts-mode bazel-starlark-ts-mode)
   :init
-  ;; The original Bazel associations can take precedence when bazel.el loads.
+  ;; Preserve Tree-sitter when bazel.el's associations take precedence.
   (dolist (pair '((bazel-build-mode . bazel-build-ts-mode)
                   (bazel-module-mode . bazel-module-ts-mode)
                   (bazel-starlark-mode . bazel-starlark-ts-mode)))
     (add-to-list 'major-mode-remap-alist pair))
+  (add-to-list 'major-mode-remap-alist '(starlark-mode . my/starlark-hinted-mode))
   :hook ((bazel-build-ts-mode bazel-module-ts-mode bazel-starlark-ts-mode)
          . my/bazel-ts-setup))
 

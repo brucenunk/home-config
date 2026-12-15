@@ -12,6 +12,16 @@
 (define-derived-mode my/starlark-ts-mode bazel-ts--base-mode "Starlark"
   "Major mode for Starlark files outside the Bazel dialect.")
 
+(defun my/starlark-hinted-mode ()
+  "Honor a Starlark mode hint without overriding recognized Bazel filenames."
+  (interactive)
+  (let ((mode (and buffer-file-name
+                   (not (string-suffix-p ".star" buffer-file-name t))
+                   (assoc-default buffer-file-name auto-mode-alist #'string-match-p))))
+    (if (and (symbolp mode) (string-prefix-p "bazel-" (symbol-name mode)))
+        (funcall (major-mode-remap mode))
+      (my/starlark-ts-mode))))
+
 (defun my/starlark-fence-mode ()
   "Fontify fenced snippets without prompting to install the grammar.
 Use a distinct mode name so Markdown can cache its fontification buffer."
