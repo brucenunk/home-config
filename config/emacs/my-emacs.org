@@ -1225,6 +1225,10 @@ For Starlark hovers, [[file:my-lisp/my-starlark-hover.el][my-starlark-hover.el]]
   ;; a configured/available server.
   (setq my/eglot-mode-server-executables
     '((bash-ts-mode . "bash-language-server")
+      (bazel-build-ts-mode . "starpls")
+      (bazel-module-ts-mode . "starpls")
+      (bazel-starlark-ts-mode . "starpls")
+      (bazel-workspace-mode . "starpls")
       (go-ts-mode . "gopls")
       (jsonnet-mode . "jsonnet-language-server")
       (nix-ts-mode . "nixd")
@@ -1238,7 +1242,8 @@ For Starlark hovers, [[file:my-lisp/my-starlark-hover.el][my-starlark-hover.el]]
 
   :hook
   (eglot-managed-mode . my/eglot-before-save-hook)
-  ((bash-ts-mode go-ts-mode jsonnet-mode nix-ts-mode python-ts-mode
+  ((bash-ts-mode bazel-build-ts-mode bazel-module-ts-mode bazel-starlark-ts-mode
+    bazel-workspace-mode go-ts-mode jsonnet-mode nix-ts-mode python-ts-mode
     rego-mode rust-ts-mode terraform-mode tsx-ts-mode typescript-ts-mode yaml-ts-mode)
    . my/eglot-ensure-if-server-available)
   :custom
@@ -1434,7 +1439,7 @@ Use Tree-sitter for =BUILD=, =BUILD.bazel=, =MODULE.bazel=, =.bzl= and =.star= f
 
 Without Eglot, =M-.= on a quoted label in a Bazel buffer uses bazel.el's label resolver. This does not resolve Starlark symbols at call sites. When Eglot manages the buffer, its xref backend takes precedence.
 
-Use =M-x eglot= to start Starpls for Bazel and =.star= files by default. A downstream configuration can associate other Starlark buffers with =my/starlark-ts-mode= through =auto-mode-alist= and register a separate server for that mode in =eglot-server-programs= with the =starlark= language ID. This preserves Tree-sitter highlighting without inheriting Bazel formatting or sharing Bazel's Eglot session.
+Eglot starts Starpls for =BUILD=, =BUILD.bazel=, =MODULE.bazel=, =WORKSPACE= and =.bzl= files when =starpls= is available on the checkout host. Visiting a =.star= file does not start a server; use =M-x eglot= to start Starpls manually. A downstream configuration can associate other Starlark buffers with =my/starlark-ts-mode= through =auto-mode-alist= and register a separate server for that mode in =eglot-server-programs= with the =starlark= language ID. This preserves Tree-sitter highlighting without inheriting Bazel formatting or sharing Bazel's Eglot session.
 
 Use the standalone Starlark mode to fontify =starlark= fences in Markdown, including the code in Eglot hovers.
 

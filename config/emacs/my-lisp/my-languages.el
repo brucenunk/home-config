@@ -192,7 +192,10 @@ changing Markdown faces globally."
 ;;;###autoload
 (defun my/eglot-ensure-if-server-available ()
   "Start Eglot when the current mode has an available language server."
-  (when-let* ((server-executable (alist-get major-mode my/eglot-mode-server-executables)))
+  ;; .star shares the Bazel mode but may be non-Bazel Starlark.
+  (when-let* (((or (not (eq major-mode 'bazel-starlark-ts-mode))
+                  (and buffer-file-name (string-suffix-p ".bzl" buffer-file-name))))
+              (server-executable (alist-get major-mode my/eglot-mode-server-executables)))
     (when (executable-find server-executable t)
       (eglot-ensure))))
 

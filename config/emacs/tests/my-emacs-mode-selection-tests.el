@@ -203,6 +203,7 @@
 
 (ert-deftest my/mode-selection-eglot-hooks-and-availability ()
   (dolist (pair '((bash-ts-mode . "bash-language-server")
+                  (bazel-build-ts-mode . "starpls")
                   (go-ts-mode . "gopls")
                   (jsonnet-mode . "jsonnet-language-server")
                   (nix-ts-mode . "nixd")
@@ -249,7 +250,13 @@
                   ("script.ts" typescript-ts-mode "typescript-language-server")
                   ("component.tsx" tsx-ts-mode "typescript-language-server")
                   ("script.js" js-ts-mode nil)
-                  ("rules.bzl" bazel-starlark-ts-mode nil)
+                  ("BUILD" bazel-build-ts-mode "starpls")
+                  ("BUILD.bazel" bazel-build-ts-mode "starpls")
+                  ("MODULE.bazel" bazel-module-ts-mode "starpls")
+                  ("rules.bzl" bazel-starlark-ts-mode "starpls")
+                  ;; Same major mode as .bzl, but don't start Starpls for .star.
+                  ("script.star" bazel-starlark-ts-mode nil)
+                  ("WORKSPACE" bazel-workspace-mode "starpls")
                   ("Example.java" java-ts-mode nil)
                   ("data.json" json-ts-mode nil)
                   ("scene.excalidraw" json-ts-mode nil)))
