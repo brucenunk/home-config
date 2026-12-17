@@ -26,6 +26,7 @@
 
           cilium-cli
           cmctl
+          egctl
           hubble
         ]
         ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
