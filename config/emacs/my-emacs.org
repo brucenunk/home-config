@@ -1089,7 +1089,7 @@ Do not remember local checkouts under =~/worktrees/=. Project commands still wor
   :ensure nil
   :bind (:map project-prefix-map
               ("p" . my/project-switch-in-frame)
-              ("t" . ghostel-project))
+              ("t" . consult-ghostel))
   :config
   (defun my/project-local-worktree-p (project)
     "Return non-nil if PROJECT is a local checkout under ~/worktrees/."
@@ -1545,11 +1545,12 @@ Preserve buffers after exit and enable clipboard support. Enable shell integrati
 
 *** Terminal selection with Consult
 
-Use =C-x p t= to reuse or start a Ghostel terminal at the current project root; =C-u= forces a fresh terminal. The =t= action in the project switch menu does the same for the selected checkout in its frame, without a picker. Run =M-x consult-ghostel-project= to pick with previews, or use =g= to narrow =C-x b= to Ghostel buffers. In a Ghostel terminal, =C-c h= searches the shell history and inserts the selected command without running it.
+Use =C-x p t= to pick a Ghostel terminal with previews or create a new one; =C-u= forces a fresh terminal. Run =M-x consult-ghostel-project= to limit the picker to the current project, or use =g= to narrow =C-x b= to Ghostel buffers. The =t= action in the project switch menu still opens a terminal at the selected checkout's root without a picker. In a Ghostel terminal, =C-c h= searches the shell history and inserts the selected command without running it.
 
 #+begin_src emacs-lisp
 (use-package consult-ghostel
   :ensure nil
+  :commands consult-ghostel
   :hook (after-init . consult-ghostel-mode)
   :bind (:map ghostel-semi-char-mode-map
               ("C-c h" . consult-ghostel-history)))
@@ -1666,7 +1667,7 @@ Implementation: [[file:my-lisp/my-agent-shell.el][my-agent-shell.el]].
 
 Prefer Pi and editable viewports. Keep artifacts and transcripts outside project worktrees, on the Emacs host even for remote sessions. The helper's artifact root defaults to =~/work/agent-shell/=, with flat transcripts under =transcripts/=. Linux stays clipboard-first; macOS also gets the direct screenshot binding.
 
-Use =M-x my/agent-shell-new-session= to start a fresh Pi session without choosing a session. The worktree menu uses the same command; regular =M-x agent-shell= keeps its normal session behavior.
+=M-x agent-shell= reuses an open shell or starts a fresh session without offering to restore saved sessions. To restore the shells saved when Emacs last exited, run =M-x agent-shell-restore-all-sessions= explicitly. The worktree menu uses =my/agent-shell-new-session= to force a fresh shell.
 
 Keep tables fixed-pitch and shade alternate rows using the active Doric palette's =bg-shadow-subtle=. Refresh the table face after theme changes; do not inherit search highlighting's italics, underlining, or subdued foreground.
 
@@ -1680,11 +1681,15 @@ Keep tables fixed-pitch and shade alternate rows using the active Doric palette'
   (agent-shell-transcript-file-path-function #'my/agent-shell--transcript-file-path)
   (agent-shell-preferred-agent-config 'pi)
   (agent-shell-prefer-viewport-interaction t)
+  (agent-shell-session-strategy 'new)
   (agent-shell-activity-group-expand-by-default nil)
   (agent-shell-markdown-table-zebra-stripe t)
   :custom-face
   (agent-shell-secondary ((t (:inherit shadow))))
   :config
+  ;; Suppress the launcher prompt, not session saving or explicit restoration.
+  (advice-add 'agent-shell--offer-saved-sessions :override #'ignore)
+
   (require 'my-agent-shell-header)
   (my/agent-shell-header-setup)
   ;; This hook ends in -functions, not use-package's conventional -hook.

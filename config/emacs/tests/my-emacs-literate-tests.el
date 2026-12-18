@@ -104,10 +104,20 @@
                   (project-remember-project (cons 'transient (expand-file-name worktree)) t)
                   (should (equal (project-known-project-roots) (list (abbreviate-file-name primary)))))
                 (should (eq (key-binding (kbd "C-x p p")) #'my/project-switch-in-frame))
-                (should (eq (key-binding (kbd "C-x p t")) #'ghostel-project))
+                ;; The project prefix opens the picker; project switching still
+                ;; opens a terminal directly in the selected checkout.
+                (should (eq (key-binding (kbd "C-x p t")) #'consult-ghostel))
+                (should (commandp 'consult-ghostel))
                 (should (commandp 'ghostel-project))
                 (should (member '(ghostel-project "Ghostel" ?t) project-switch-commands))
                 (should-not (assq 'consult-ghostel-project project-switch-commands))
+                ;; The launcher skips restoration; the explicit command stays available.
+                (require 'agent-shell)
+                (should (eq (default-value 'agent-shell-session-strategy) 'new))
+                (cl-letf (((symbol-function 'agent-shell--read-saved-sessions)
+                           (lambda () (ert-fail "Read saved sessions on launch"))))
+                  (should-not (agent-shell--offer-saved-sessions)))
+                (should (commandp 'agent-shell-restore-all-sessions))
                 (should (eq denote-file-type 'org)))))))
       (ert-info ((buffer-string)) (should (equal status 0))))))
 
