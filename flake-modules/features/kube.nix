@@ -8,7 +8,8 @@
       home.packages =
         with pkgs;
         [
-          cloud-provider-kind
+          # TODO(bump-nix): Remove this override once nixpkgs ships cloud-provider-kind >= 0.12.0.
+          (pkgs.callPackage ../../pkgs/cloud-provider-kind.nix { })
           clusterctl
           kind
           kargo
