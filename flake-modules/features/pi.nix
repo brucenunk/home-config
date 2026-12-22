@@ -59,7 +59,7 @@ let
                 };
               in
               if (model.type or "chat") != "chat" then
-                throw "Pi models.json definitions are chat-only; non-chat models require runtime extensions"
+                throw "The Home Manager Pi model catalogue only supports chat models"
               else if model.id == "" then
                 throw "Pi catalogue model IDs must be non-empty"
               else

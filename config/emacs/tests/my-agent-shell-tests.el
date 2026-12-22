@@ -464,9 +464,10 @@ When BARE is non-nil, use a bare source like the supported launcher layout."
                 (call-interactively #'my/agent-shell-quote-region)))
             (with-current-buffer viewport
               (should (derived-mode-p 'agent-shell-viewport-edit-mode))
+              ;; Native append leaves a blank line for a question above the quote.
               (should (equal (buffer-substring-no-properties (point-min) (point-max))
                              (let ((fence (if (string-match-p "````" text) "`````" "```")))
-                               (concat "Existing draft\n\n" fence "diff\n" text
+                               (concat "Existing draft\n\n\n\n" fence "diff\n" text
                                        (unless (string-suffix-p "\n" text) "\n")
                                        fence "\n\n"))))
               (should (= (point) (point-max)))
@@ -504,7 +505,7 @@ When BARE is non-nil, use a bare source like the supported launcher layout."
         (with-current-buffer viewport
           (should (derived-mode-p 'agent-shell-viewport-edit-mode))
           (should (equal (buffer-substring-no-properties (point-min) (point-max))
-                         "\nSaved draft\n\n```diff\n+ change\n```\n\n"))
+                         "\nSaved draft\n\n\n\n```diff\n+ change\n```\n\n"))
           (should (= (point) (point-max)))
           (should-not agent-shell-viewport--compose-snapshot))))))
 
@@ -830,6 +831,10 @@ When BARE is non-nil, use a bare source like the supported launcher layout."
         (agent-shell-gc-now))
       (should-not (buffer-live-p shell))
       (should-not (buffer-live-p viewport))
+      ;; ACP asks the subprocess to exit, then reaps it asynchronously.
+      (with-timeout ((1+ acp--shutdown-grace-period))
+        (while (process-live-p process)
+          (accept-process-output nil 0.05)))
       (should-not (process-live-p process))
       (should (file-exists-p transcript))
       (should (equal (with-temp-buffer (insert-file-contents saved-session) (buffer-string))
@@ -1042,7 +1047,7 @@ When BARE is non-nil, use a bare source like the supported launcher layout."
               (my/agent-shell-quote-region)))
           (with-current-buffer viewport
             (should (equal (buffer-substring-no-properties (point-min) (point-max))
-                           "\nSaved draft\n\n#+begin_src diff\n@@ -1 +1 @@\n-old\n+new\n#+end_src\n\n"))
+                           "\nSaved draft\n\n\n\n#+begin_src diff\n@@ -1 +1 @@\n-old\n+new\n#+end_src\n\n"))
             (should (= (point) (point-max)))
             (font-lock-ensure)
             (should (memq 'diff-removed (my/agent-shell-test--faces-at "old")))

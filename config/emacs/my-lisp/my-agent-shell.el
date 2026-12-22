@@ -165,7 +165,7 @@ always offer the chooser.  Never start a shell or submit."
            (insertion (agent-shell-insert
                        :text (agent-shell-compose-diff-block text markup)
                        :shell-buffer shell :submit nil)))
-      ;; Native viewport append preserves drafts but leaves point unchanged.
+      ;; Put point after the quote rather than at the native append landing.
       (when insertion
         (with-current-buffer (map-elt insertion :buffer)
           (goto-char (map-elt insertion :end)))))))
