@@ -60,7 +60,7 @@ in
       }
     )
     (mkClaude "global.anthropic.claude-fable-5-2" "Claude Fable 5.2")
-    (mkClaude "global.anthropic.claude-opus-5-5" "Claude Opus 5.5")
-    (mkClaude "global.anthropic.claude-sonnet-5-5" "Claude Sonnet 5.5")
+    (mkClaude "global.anthropic.claude-opus-5-6" "Claude Opus 5.6")
+    (mkClaude "global.anthropic.claude-sonnet-5-6" "Claude Sonnet 5.6")
   ];
 }
