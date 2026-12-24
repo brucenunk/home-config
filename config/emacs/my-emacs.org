@@ -1715,6 +1715,28 @@ Keep tables fixed-pitch and shade alternate rows using the active Doric palette'
                 #'agent-shell-send-screenshot)))
 #+end_src
 
+The renderer highlights a fenced block by appending =-mode= to its language and ignores Tree-sitter remaps, so languages without such a mode render as plain text. Map those fence names to our modes.
+
+#+begin_src emacs-lisp
+(with-eval-after-load 'agent-shell-markdown
+  (dolist (mapping '(("bash" . "bash-ts")
+                     ("dockerfile" . "dockerfile-ts")
+                     ("go" . "go-ts")
+                     ("golang" . "go-ts")
+                     ("json" . "json-ts")
+                     ("nix" . "nix-ts")
+                     ("proto" . "protobuf-ts")
+                     ("protobuf" . "protobuf-ts")
+                     ("rust" . "rust-ts")
+                     ("starlark" . "my/starlark-fence")
+                     ("toml" . "conf-toml")
+                     ("tsx" . "tsx-ts")
+                     ("typescript" . "typescript-ts")
+                     ("yaml" . "yaml-ts")
+                     ("yml" . "yaml-ts")))
+    (add-to-list 'agent-shell-markdown-language-mapping mapping)))
+#+end_src
+
 *** Editable Org and Markdown prompts
 
 Compose viewports support both Org and Markdown with the same editing features; Org is the default for new drafts, not the only supported format. =agent-shell-compose-setup= follows the draft’s markup, preserving it for replies and quotes. Use explicit Go/YAML source modes and keep block insertion on =C-c C-,= in either format.

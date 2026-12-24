@@ -52,6 +52,20 @@
                   (yaml-mode . yaml-ts-mode)))
     (should (eq (major-mode-remap (car pair)) (cdr pair)))))
 
+;; Rendered agent replies pick a mode from the fence name alone.
+(ert-deftest my/mode-selection-agent-shell-fences ()
+  ;; Load the configured aliases, then the renderer that consumes them.
+  (require 'my-emacs-agents)
+  (require 'agent-shell-markdown)
+
+  ;; A Go block gets syntax faces from the Tree-sitter mode.
+  (let ((code (agent-shell-markdown--highlight-code "func main() {}" "go")))
+    (should (eq (get-text-property 0 'face code) 'font-lock-keyword-face)))
+
+  ;; Every alias names a mode that exists.
+  (dolist (mapping agent-shell-markdown-language-mapping)
+    (should (agent-shell-markdown--resolve-lang-mode (car mapping)))))
+
 (ert-deftest my/mode-selection-filenames ()
   ;; These invoke actual major modes with the declaratively installed parsers.
   (dolist (case '(("scene.excalidraw" json-ts-mode "{\"type\":\"excalidraw\",\"elements\":[]}")
