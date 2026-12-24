@@ -36,5 +36,4 @@
 
 ## Formatting
 
-- Format YAML with 2-space indentation, no tabs; run `yq -i -P <filename>` after edits.
 - Before creating or restyling `.excalidraw` diagrams, read the selected palette under `${XDG_CONFIG_HOME:-~/.config}/excali/palettes/`.

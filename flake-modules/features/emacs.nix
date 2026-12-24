@@ -319,6 +319,7 @@ in
                 pkgs.bazel-buildtools
                 pkgs.git
                 pkgs.google-java-format
+                pkgs.prettier
               ];
             }
             ''

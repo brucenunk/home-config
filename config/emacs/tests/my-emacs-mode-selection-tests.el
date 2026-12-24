@@ -602,6 +602,23 @@
         (run-hooks 'eglot-managed-mode-hook))
       (should-not (memq #'eglot-format-buffer before-save-hook)))))
 
+;; Saving YAML should run Prettier alone, with two-space indented lists and
+;; the author's blank lines and quoting left as they were.
+(ert-deftest my/mode-selection-apheleia-formats-yaml ()
+  (let ((file (make-temp-file "apheleia-" nil ".yaml")))
+    (unwind-protect
+        (with-current-buffer (find-file-noselect file)
+          (should apheleia-mode)
+          (should (= tab-width 2))
+          (cl-letf (((symbol-function 'eglot-managed-p) (lambda () t)))
+            (run-hooks 'eglot-managed-mode-hook))
+          (should-not (memq #'eglot-format-buffer before-save-hook))
+          (insert "a:    \"q\"\n\nlist:\n- x\n")
+          (my/mode-selection-test--save-and-wait-for-apheleia)
+          (should (equal (buffer-string) "a: \"q\"\n\nlist:\n  - x\n"))
+          (kill-buffer))
+      (delete-file file))))
+
 (defun my/mode-selection-test--save-and-wait-for-apheleia ()
   "Save the current buffer and wait for Apheleia's asynchronous resave."
   (let ((deadline (+ (float-time) 10))

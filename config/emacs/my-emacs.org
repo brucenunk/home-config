@@ -1283,7 +1283,7 @@ For a definition in a dependency JAR, ask JDT LS for the attached or decompiled 
 
 #+begin_src emacs-lisp
 (use-package apheleia
-  :hook ((java-mode java-ts-mode) . apheleia-mode)
+  :hook ((java-mode java-ts-mode yaml-ts-mode) . apheleia-mode)
   :custom
   (apheleia-remote-algorithm 'remote))
 #+end_src
@@ -1423,6 +1423,20 @@ Use the built-in modes for TypeScript, TSX and JavaScript. Eglot starts =typescr
 ***** YAML
 
 Use the built-in =yaml-ts-mode= with Eglot's default =yaml-language-server= registration. Tab advances to an indentation stop rather than inferring YAML nesting.
+
+Apheleia formats YAML on save using Prettier, independently of Eglot, and respects a project's =.editorconfig= and Prettier configuration. Indentation defaults to two columns.
+
+Run =prettier= from =PATH= rather than through Apheleia's =apheleia-npx= script, which is not available on TRAMP hosts. Over TRAMP, =prettier= must be installed on the checkout host.
+
+#+begin_src emacs-lisp
+(use-package yaml-ts-mode
+  :ensure nil
+  :hook (yaml-ts-mode . (lambda () (setq-local tab-width 2))))
+
+(with-eval-after-load 'apheleia
+  (setf (alist-get 'prettier-yaml apheleia-formatters)
+        '("prettier" "--stdin-filepath" filepath "--parser=yaml")))
+#+end_src
 
 **** Emacs Lisp diagnostics (Flymake)
 

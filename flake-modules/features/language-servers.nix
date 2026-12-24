@@ -27,6 +27,7 @@
           })
           jsonnet-language-server
           nixd
+          prettier
           regal
           starpls
           terraform-ls
