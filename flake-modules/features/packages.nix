@@ -37,6 +37,7 @@
           yq-go
         ]
         ++ lib.optionals (!stdenv.hostPlatform.isDarwin) [
+          envoy-bin
           glib
           wavemon
           iw
