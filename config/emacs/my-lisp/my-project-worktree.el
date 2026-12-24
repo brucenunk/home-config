@@ -121,10 +121,16 @@ Use refs/heads/ to disambiguate local branches named after a remote."
   (let* ((default-directory (project-root (project-current t)))
          (_ (unless (equal (my/project-worktree--git "rev-parse" "--is-inside-work-tree") "true")
               (user-error "Not a Git checkout: %s" default-directory)))
-         (default (my/project-worktree--default-base))
-         (base (read-string (format-prompt "Base ref" default) nil nil default)))
+         (default (or (my/project-worktree--default-base)
+                      (and (eq 0 (car (my/project-worktree--git-result
+                                       "show-ref" "--verify" "--quiet" "refs/heads/main")))
+                           "main")))
+         (prompt (if default
+                     (format-prompt "Base branch" default)
+                   "Base branch (no default; enter a branch name): "))
+         (base (read-string prompt nil nil default)))
     (when (string-empty-p base)
-      (user-error "Choose a base ref"))
+      (user-error "Choose a base branch"))
     (let ((commit (my/project-worktree--resolve-base base)))
       (pcase-let ((`(,branch . ,directory) (my/project-worktree--destination)))
         (my/project-worktree--git-long

@@ -46,7 +46,8 @@
 
 (ert-deftest my/project-worktree-switch-fetches-default-and-opens-dired ()
   (my/project-worktree-test--with-repo
-    ;; The remote has advanced since the project was cloned.
+    ;; The remote has advanced since cloning, and local main is also available.
+    (my/project-worktree-test--git checkout "branch" "main")
     (let ((old (my/project-worktree-test--git checkout "rev-parse" "HEAD")))
       (my/project-worktree-test--git origin "commit" "--allow-empty" "-m" "new upstream")
       ;; Use the native switch menu and the worktree submenu, then take the
@@ -60,7 +61,8 @@
                                    #'my/project-worktree-create))
                        "w")))
                   ((symbol-function 'read-string)
-                   (lambda (_prompt _initial _history default)
+                   (lambda (prompt _initial _history default)
+                     (should (equal prompt (format-prompt "Base branch" "origin/stable")))
                      (should (equal default "origin/stable"))
                      default))
                   ((symbol-function 'my/project-frames--select)
@@ -308,6 +310,24 @@
         (should (equal (my/project-worktree--destination)
                        (cons "jamesl-10-2" (expand-file-name "jamesl-10-2" parent))))))))
 
+(ert-deftest my/project-worktree-defaults-to-local-main-without-origin-head ()
+  (my/project-worktree-test--with-repo
+    ;; Keep origin configured but unable to fetch, and give local main its own tip.
+    (my/project-worktree-test--git checkout "switch" "-c" "main")
+    (my/project-worktree-test--git checkout "commit" "--allow-empty" "-m" "local main")
+    (my/project-worktree-test--git checkout "symbolic-ref" "--delete" "refs/remotes/origin/HEAD")
+    (my/project-worktree-test--git checkout "remote" "set-url" "origin" "../missing")
+    (let* ((project-current-directory-override checkout)
+           ;; Accept the default without contacting origin.
+           (directory (cl-letf (((symbol-function 'read-string)
+                                  (lambda (prompt _initial _history default)
+                                    (should (equal prompt (format-prompt "Base branch" "main")))
+                                    (should (equal default "main"))
+                                    default)))
+                        (my/project-worktree-add))))
+      (should (equal (my/project-worktree-test--git directory "rev-parse" "HEAD")
+                     (my/project-worktree-test--git checkout "rev-parse" "main"))))))
+
 (ert-deftest my/project-worktree-local-ref-does-not-fetch ()
   (my/project-worktree-test--with-repo
     ;; With no origin/HEAD, an explicit local ref wins even if it looks remote.
@@ -316,7 +336,8 @@
     (my/project-worktree-test--git checkout "remote" "set-url" "origin" "../missing")
     (let* ((project-current-directory-override checkout)
            (directory (cl-letf (((symbol-function 'read-string)
-                                  (lambda (_prompt _initial _history default)
+                                  (lambda (prompt _initial _history default)
+                                    (should (string-match-p "no default; enter a branch name" prompt))
                                     (should-not default)
                                     "refs/heads/origin/local")))
                         (my/project-worktree-add))))
