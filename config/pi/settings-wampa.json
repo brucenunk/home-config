@@ -1,6 +1,6 @@
 {
-  "defaultProvider": "openai-proxy",
-  "defaultModel": "gpt-6.2-sol",
+  "defaultProvider": "bedrock-proxy",
+  "defaultModel": "global.anthropic.claude-sonnet-5-6",
   "terminal": {
     "showTerminalProgress": true
   }
