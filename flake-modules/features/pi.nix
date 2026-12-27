@@ -315,6 +315,7 @@ in
         builtins.toJSON {
           defaultTools = [ "+codemode" ];
           tuiMode = "regular";
+          webSearch.model = "openai-proxy/gpt-6.2-sol";
         }
       );
       expectedHostDefaults = pkgs.writeText "pi-settings-defaults.json" (
@@ -323,6 +324,7 @@ in
           // {
             defaultTools = [ "+codemode" ];
             tuiMode = "regular";
+            webSearch.model = "openai-proxy/gpt-6.2-sol";
           }
         )
       );
@@ -330,6 +332,7 @@ in
         builtins.toJSON {
           defaultTools = [ "read" ];
           tuiMode = "fullscreen";
+          webSearch.model = "openai-proxy/gpt-6.2-sol";
         }
       );
       usesDefaults =

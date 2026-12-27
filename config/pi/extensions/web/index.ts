@@ -7,11 +7,13 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "web_search",
     label: "Web Search",
-    description: "Search the public web for a query using the selected OpenAI Responses model's hosted search. Use this tool for public web searches rather than shell HTTP clients. For GitHub-specific lookups, use gh or gh api instead; never use curl, wget, or another direct HTTP client for GitHub, even if this tool fails or is unavailable. If gh cannot access the required content, report the limitation. Returns a model-synthesized answer with source URLs, not exact source text. Sends only this query, not session history. Incurs nested model usage and additional search fees. Requires a compatible openai-responses model/gateway.",
+    description: "Search the public web for a query using an OpenAI Responses model's hosted search (the configured search model, otherwise the selected model). Use this tool for public web searches rather than shell HTTP clients. For GitHub-specific lookups, use gh or gh api instead; never use curl, wget, or another direct HTTP client for GitHub, even if this tool fails or is unavailable. If gh cannot access the required content, report the limitation. Returns a model-synthesized answer with source URLs, not exact source text. Sends only this query, not session history. Incurs nested model usage and additional search fees. Requires a compatible openai-responses model/gateway.",
     parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 2000 }) }),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     async execute(_id, params, signal, _update, ctx) {
-      return search(params.query, ctx, signal);
+      // Optional "provider/id"; without it, search uses the session model.
+      const { webSearch } = pi.getSettings() as { webSearch?: { model?: string } };
+      return search(params.query, ctx, signal, webSearch?.model);
     },
   });
   pi.registerTool({

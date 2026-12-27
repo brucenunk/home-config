@@ -1,4 +1,5 @@
 {
   "defaultTools": ["+codemode"],
-  "tuiMode": "regular"
+  "tuiMode": "regular",
+  "webSearch": { "model": "openai-proxy/gpt-6.2-sol" }
 }

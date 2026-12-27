@@ -162,11 +162,20 @@ export function searchResult(message: AssistantMessage, evidence: SearchEvidence
   };
 }
 
-export async function search(query: string, ctx: ExtensionContext, signal?: AbortSignal) {
+// A configured "provider/id" reference takes precedence over the session model.
+function searchModel(ctx: ExtensionContext, reference?: string) {
+  if (!reference) return ctx.model;
+  const slash = reference.indexOf("/");
+  const model = ctx.modelRegistry.find(reference.slice(0, slash), reference.slice(slash + 1));
+  if (!model) throw new Error(`web_search model ${reference} was not found. No provider switch was attempted.`);
+  return model;
+}
+
+export async function search(query: string, ctx: ExtensionContext, signal?: AbortSignal, reference?: string) {
   if (!query.trim() || query.length > 2000) throw new Error("Search query must contain 1–2000 characters.");
-  const model = ctx.model;
+  const model = searchModel(ctx, reference);
   if (!model || model.api !== "openai-responses") {
-    throw new Error("web_search requires a selected openai-responses model with hosted web_search support. Select a compatible model; no provider switch was attempted.");
+    throw new Error("web_search requires an openai-responses model with hosted web_search support. Configure or select a compatible model; no provider switch was attempted.");
   }
   const timeout = AbortSignal.timeout(90000);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;

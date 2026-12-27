@@ -58,6 +58,26 @@ test("malformed metadata is ignored and bounded; unsafe source URLs are dropped"
   assert.ok(searchResult(message, { ...e, completed: true, actions: [{ type: "search" }] } as any).content[0].text.length < 33000);
 });
 
+test("a configured search model replaces the session model", async () => {
+  // The session is on a model without hosted search.
+  const configured = { api: "openai-responses", provider: "fixture", id: "vendor/model" };
+  let used: unknown;
+  const ctx: any = { model: { api: "bedrock-converse-stream" }, modelRegistry: {
+    find: (provider: string, id: string) => provider === configured.provider && id === configured.id ? configured : undefined,
+    streamSimple(model: unknown) {
+      used = model;
+      return { result: async () => ({ ...message, stopReason: "error" }) };
+    },
+  } };
+
+  // Search with a reference whose model ID itself contains a slash.
+  await search("lookup", ctx, undefined, "fixture/vendor/model");
+
+  // The configured model handled the request; unknown references fail.
+  assert.equal(used, configured);
+  await assert.rejects(search("lookup", ctx, undefined, "fixture/missing"), /was not found/);
+});
+
 test("nested search sends only query, preserves cancellation and uses selected runtime", async () => {
   let called = false;
   const controller = new AbortController();

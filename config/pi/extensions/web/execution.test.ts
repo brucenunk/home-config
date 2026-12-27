@@ -42,7 +42,7 @@ for (const mode of ["setup throw", "result rejection"] as const) {
       runtime.registerProvider("web-fixture", { api: "openai-responses", baseUrl: "https://fixture.invalid", apiKey: "unused-fixture", models: [{ id: "fixture", name: "Fixture", reasoning: false, input: ["text"], contextWindow: 64000, maxTokens: 1024, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] });
       const model = runtime.getModel("web-fixture", "fixture")!;
       const tools: ToolDefinition[] = [];
-      webExtension({ registerTool: (tool: ToolDefinition) => tools.push(tool) } as unknown as ExtensionAPI);
+      webExtension({ getSettings: () => ({}), registerTool: (tool: ToolDefinition) => tools.push(tool) } as unknown as ExtensionAPI);
       let parentCalls = 0, nestedCalls = 0;
       runtime.streamSimple = (_model, context) => {
         if (context.messages.some(m => m.role === "user" && m.content === "fixture lookup")) {

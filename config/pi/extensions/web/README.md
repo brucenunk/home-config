@@ -1,13 +1,17 @@
 # Pi web tools
 
-- `web_search({query})` makes a nested hosted-search request using the selected
-  `openai-responses` model/provider. It sends only the query, not the coding
-  conversation. Other APIs are unsupported; a Responses gateway may also lack
-  hosted-search support. There is no provider switch or direct-key fallback.
+- `web_search({query})` makes a nested hosted-search request. It uses the model
+  named by the `webSearch.model` setting (`provider/id`), or the selected model
+  when it is unset. Either must use `openai-responses`; a
+  Responses gateway may also lack hosted-search support. It sends only the query,
+  not the coding conversation. There is no automatic or direct-key fallback.
 - `web_fetch({url, offset?, expected_sha256?})` returns public source text without
   a model call. HTML is extracted with links; text/Markdown stays literal unless
   it is recognisably a whole HTML document. Extraction is not byte-exact HTML or
   a model summary. Embedded HTML/code in Markdown is not sanitised.
+
+We plan to move Bedrock models to AgentCore Web Search once the Bedrock proxy
+exposes it. Until then, they rely on the configured OpenAI search model.
 
 Try without activation: `pi -e ./config/pi/extensions/web/index.ts`.
 No runtime dependency installation is needed.
