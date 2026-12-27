@@ -19,7 +19,6 @@
         packages =
           with pkgs;
           [
-            aporetic
             # Linux Emacs cannot select Fontconfig's synthetic slant as an italic face.
             # Install matched static upright peers too: otherwise Fontconfig can
             # prefer the static italics to the upstream variable upright font.
