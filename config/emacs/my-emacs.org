@@ -1265,10 +1265,22 @@ For Starlark hovers, [[file:my-lisp/my-starlark-hover.el][my-starlark-hover.el]]
 
 Open =.go= files in the built-in tree-sitter Go mode. Nix supplies the grammar; the shared Eglot policy above controls whether a language server starts.
 
+Ask =gopls= to format with =gofumpt= rules. A project can opt out by setting =eglot-workspace-configuration= in its =.dir-locals.el=.
+
+Go indents with tabs, so show them four columns wide. Keep the indent offset equal to the tab width to insert one tab per level. EditorConfig rules still take precedence.
+
 #+begin_src emacs-lisp
 (use-package go-ts-mode
   :ensure nil
-  :mode "\\.go\\'")
+  :mode "\\.go\\'"
+  :hook (go-ts-mode . (lambda () (setq-local tab-width 4)))
+  :custom
+  (go-ts-indent-offset 4))
+
+(with-eval-after-load 'eglot
+  (setq-default eglot-workspace-configuration
+                (plist-put eglot-workspace-configuration
+                           :gopls '(:gofumpt t))))
 #+end_src
 
 ***** Java
@@ -1318,7 +1330,7 @@ Install =bazel2eclipse= (the =bazel2eclipse= Home Manager module or flake packag
 
 ***** Jsonnet
 
-Register =jsonnet-language-server= with Eglot, enabling lint diagnostics and docstrings in completion. Request double-quoted strings in formatting. The =setq-default= below replaces the default Eglot workspace configuration rather than limiting that assignment to Jsonnet buffers.
+Register =jsonnet-language-server= with Eglot, enabling lint diagnostics and docstrings in completion. Request double-quoted strings in formatting. Add the =:formatting= entry to the default Eglot workspace configuration, which is shared by all languages.
 
 #+begin_src emacs-lisp
 (use-package jsonnet-mode
@@ -1326,7 +1338,8 @@ Register =jsonnet-language-server= with Eglot, enabling lint diagnostics and doc
   :after eglot
   :config
   (setq-default eglot-workspace-configuration
-                '(:formatting (:StringStyle "double")))
+                (plist-put eglot-workspace-configuration
+                           :formatting '(:StringStyle "double")))
   (add-to-list 'eglot-server-programs
 	       `(jsonnet-mode . ("jsonnet-language-server" :initializationOptions
                                  (:enable_lint_diagnostics t

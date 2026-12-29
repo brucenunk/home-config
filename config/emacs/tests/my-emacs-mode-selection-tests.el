@@ -564,6 +564,8 @@
   (should (equal (alist-get 'terraform-mode eglot-server-programs)
                  '("terraform-ls" "serve")))
   (should terraform-format-on-save)
+  (should (equal (plist-get (default-value 'eglot-workspace-configuration) :gopls)
+                 '(:gofumpt t)))
   (should (equal (plist-get (default-value 'eglot-workspace-configuration) :pylsp)
                  '(:plugins (:ruff (:enabled t :formatEnabled t)))))
   (should (equal (plist-get (default-value 'eglot-workspace-configuration) :formatting)
